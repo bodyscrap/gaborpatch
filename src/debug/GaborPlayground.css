@@ -117,3 +117,13 @@
 .playground-panel button:hover {
   border-color: currentColor;
 }
+
+.export-note,
+.export-error {
+  margin: -8px 0 0;
+  font-size: 0.82rem;
+}
+
+.export-error {
+  color: #842626;
+}

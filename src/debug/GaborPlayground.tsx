@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { GaborPatch } from "../gabor/GaborPatch";
 import {
+  createGaborPixels,
   DEFAULT_GABOR_BACKGROUND,
   type GaborColor,
   type GaborParams,
@@ -116,10 +117,49 @@ interface GaborPlaygroundProps {
 export function GaborPlayground({ onBack }: GaborPlaygroundProps) {
   const [params, setParams] = useState(DEFAULT_PARAMS);
   const [showFrame, setShowFrame] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const backgroundHex = toHex(params.background);
 
   function updateBackground(change: Partial<GaborColor>) {
     setParams((prev) => ({ ...prev, background: { ...prev.background, ...change } }));
+  }
+
+  async function savePatchAsPng() {
+    setExporting(true);
+    setExportError(null);
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = params.size;
+      canvas.height = params.size;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("PNG画像を作成できませんでした。");
+
+      const pixels = createGaborPixels(params, params.size);
+      context.putImageData(new ImageData(pixels, params.size, params.size), 0, 0);
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((image) => {
+          if (image) resolve(image);
+          else reject(new Error("PNG画像を生成できませんでした。"));
+        }, "image/png");
+      });
+
+      const url = URL.createObjectURL(blob);
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `gabor-patch-size-${params.size}-contrast-${params.contrast}-frequency-${params.frequency}-orientation-${params.orientation}.png`;
+        document.body.append(link);
+        link.click();
+        link.remove();
+      } finally {
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (error) {
+      setExportError(`PNGを保存できませんでした: ${String(error)}`);
+    } finally {
+      setExporting(false);
+    }
   }
 
   return (
@@ -169,6 +209,11 @@ export function GaborPlayground({ onBack }: GaborPlaygroundProps) {
         <button type="button" onClick={() => setParams(DEFAULT_PARAMS)}>
           リセット
         </button>
+        <button type="button" onClick={savePatchAsPng} disabled={exporting}>
+          {exporting ? "PNGを作成中..." : "PNGとして保存"}
+        </button>
+        <p className="export-note">選択したサイズで保存します。背景の透明度も保持されます。</p>
+        {exportError && <p className="export-error" role="alert">{exportError}</p>}
       </aside>
       <main className="playground-stage" style={{ background: STAGE_BACKGROUND }}>
         <div className={showFrame ? "playground-patch playground-patch-framed" : "playground-patch"}>
