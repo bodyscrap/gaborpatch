@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { GaborPatch } from "../gabor/GaborPatch";
 import { DEFAULT_GABOR_BACKGROUND } from "../gabor/gabor";
 import {
@@ -14,12 +21,16 @@ import {
 } from "./boardGenerator";
 import { MAX_FREQUENCY, MAX_GRID_SIZE, type GameSettings, type QuestionType } from "./settings";
 import { getAverageAnswerTimes, type AnswerTimePoint } from "./answerTimes";
+import { LEVEL_UP_STREAK_TARGET, getClearStreak, recordLevelClear, type LevelSave } from "./levelUp";
+import { LevelProgress } from "./LevelProgress";
+import { getGameLayout, ANSWER_GAP, SIDE_INFO_WIDTH } from "./gameLayout";
 import "./CustomGame.css";
 
 const PATCH_SIZE = 144;
 const COUNTDOWN_SECONDS = 3;
 const WRONG_FEEDBACK_MS = 1200;
 const CORRECT_FEEDBACK_MS = 550;
+const DEFAULT_MESSAGE = "盤面から同じパッチをすべて選び、右の参照パッチを押してください。";
 
 interface ProgressPoint {
   seconds: number;
@@ -32,13 +43,30 @@ interface PenaltyInterval {
   correctCount: number;
 }
 
-function getCellSize(gridSize: number, viewportWidth: number, viewportHeight: number) {
-  const pagePadding = Math.min(48, Math.max(20, viewportWidth * 0.04));
-  const contentWidth = viewportWidth - pagePadding * 2;
-  const contentHeight = viewportHeight - pagePadding * 2;
-  const maxByWidth = (contentWidth - 56) / (gridSize + 1);
-  const maxByHeight = (contentHeight - 150) / gridSize;
-  return Math.max(1, Math.floor(Math.min(maxByWidth, maxByHeight)));
+function useElementSize<T extends HTMLElement>() {
+  const [element, setElement] = useState<T | null>(null);
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!element) {
+      setSize(null);
+      return;
+    }
+    const update = () => {
+      // Round down so a fractional box never makes the board overflow it.
+      const rect = element.getBoundingClientRect();
+      const width = Math.floor(rect.width);
+      const height = Math.floor(rect.height);
+      setSize((current) =>
+        current?.width === width && current.height === height ? current : { width, height });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+
+  return [setElement, size] as const;
 }
 
 function formatTime(seconds: number) {
@@ -152,6 +180,7 @@ function ProgressChart({ points, penalties, duration, totalCount }: ProgressChar
 
 interface CustomGameProps {
   onOpenDebug: () => void;
+  onBack: () => void;
   settings: GameSettings;
   setSettings: Dispatch<SetStateAction<GameSettings | null>>;
 }
@@ -164,10 +193,13 @@ interface GameScreenProps {
   penaltySeconds: number;
   showPatchCounts: boolean;
   showAnswerEvaluation: boolean;
+  levelSave?: LevelSave;
+  onComplete?: (elapsedSeconds: number) => void;
+  onNext?: () => void;
   onBack: () => void;
 }
 
-function GameScreen({
+export function GameScreen({
   board,
   gridSize,
   questionType,
@@ -175,6 +207,9 @@ function GameScreen({
   penaltySeconds,
   showPatchCounts,
   showAnswerEvaluation,
+  levelSave,
+  onComplete,
+  onNext,
   onBack,
 }: GameScreenProps) {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
@@ -195,14 +230,22 @@ function GameScreen({
     incorrect: number;
   } | null>(null);
   const [autoIndex, setAutoIndex] = useState(0);
-  const [message, setMessage] = useState("盤面から同じパッチをすべて選び、右の参照パッチを押してください。");
+  const [message, setMessage] = useState("");
   const startTimeRef = useRef<number | null>(null);
   const totalPenaltyRef = useRef(0);
+  const completionReportedRef = useRef(false);
   const wrongFeedbackTimerRef = useRef<number | null>(null);
   const autoAdvanceTimerRef = useRef<number | null>(null);
-  const [cellSize, setCellSize] = useState(() =>
-    getCellSize(gridSize, window.innerWidth, window.innerHeight),
-  );
+  const hasSideInfo = showPatchCounts || showAnswerEvaluation;
+  const [layoutRef, layoutSize] = useElementSize<HTMLDivElement>();
+  const layout = getGameLayout({
+    width: layoutSize?.width ?? 0,
+    height: layoutSize?.height ?? 0,
+    gridSize,
+    answerCount: questionType === "auto" ? 1 : board.types.length,
+    hasSideInfo,
+  });
+  const { cellSize } = layout;
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -217,15 +260,6 @@ function GameScreen({
   }, [countdown]);
 
   useEffect(() => {
-    function resize() {
-      setCellSize(getCellSize(gridSize, window.innerWidth, window.innerHeight));
-    }
-    window.addEventListener("resize", resize);
-    resize();
-    return () => window.removeEventListener("resize", resize);
-  }, [gridSize]);
-
-  useEffect(() => {
     if (countdown !== null || completedSeconds !== null) return;
     const interval = window.setInterval(() => {
       if (startTimeRef.current !== null) {
@@ -236,6 +270,12 @@ function GameScreen({
     }, 100);
     return () => window.clearInterval(interval);
   }, [countdown, completedSeconds]);
+
+  useEffect(() => {
+    if (completedSeconds === null || !onComplete || completionReportedRef.current) return;
+    completionReportedRef.current = true;
+    onComplete(completedSeconds);
+  }, [completedSeconds, onComplete]);
 
   useEffect(
     () => () => {
@@ -339,21 +379,36 @@ function GameScreen({
   }
 
   const isComplete = foundTypeIds.size === board.types.length;
+  // levelSave is the save as it was when this game started, so the result reflects this game.
+  const clearStreak = levelSave && completedSeconds !== null
+    ? getClearStreak(levelSave, completedSeconds)
+    : null;
+  const nextLevel = levelSave && completedSeconds !== null && clearStreak === LEVEL_UP_STREAK_TARGET
+    ? recordLevelClear(levelSave, completedSeconds)
+    : null;
   const answerTimeAverages = isComplete ? getAverageAnswerTimes(answerTimePoints) : [];
 
   return (
     <main className={`game-page${isComplete ? " game-page-complete" : ""}`}>
       <header className="game-header">
         <div>
-          <p className="eyebrow">CUSTOM MODE</p>
-          <h1>カスタムモード</h1>
+          <p className="eyebrow">{levelSave ? "LEVEL UP MODE" : "CUSTOM MODE"}</p>
+          <h1>{levelSave ? "レベルアップモード" : "カスタムモード"}</h1>
+          {levelSave && (
+            <p className="level-status">
+              <span>
+                {levelSave.gridSize} × {levelSave.gridSize}・パッチレート {levelSave.minTypePercent}〜{levelSave.maxTypePercent}%
+              </span>
+              <LevelProgress streak={clearStreak ?? levelSave.streak} master={levelSave.master} />
+            </p>
+          )}
         </div>
         <div className="game-header-actions">
           <output className="timer-display" aria-label="経過時間">
             {formatTime(elapsedSeconds)}
           </output>
           <button className="secondary-button" type="button" onClick={onBack}>
-            設定に戻る
+            {levelSave ? "セーブデータへ戻る" : "設定に戻る"}
           </button>
         </div>
       </header>
@@ -377,6 +432,24 @@ function GameScreen({
               <p className="eyebrow">COMPLETE</p>
               <h2>クリア！</h2>
               <p>タイム: <strong>{formatTime(completedSeconds ?? elapsedSeconds)}</strong></p>
+              {levelSave && clearStreak !== null && (
+                <p className="level-status">
+                  <span>このゲームの結果</span>
+                  <LevelProgress streak={clearStreak} master={levelSave.master} />
+                </p>
+              )}
+              {nextLevel && (
+                <div className="level-up-notice" role="status">
+                  <span className="level-up-notice-title">
+                    {nextLevel.master ? "Master 到達！" : "レベルアップ！"}
+                  </span>
+                  <span>
+                    {nextLevel.master
+                      ? "最高レベルをクリアしました。"
+                      : `次のレベル: ${nextLevel.gridSize} × ${nextLevel.gridSize}・パッチレート ${nextLevel.minTypePercent}〜${nextLevel.maxTypePercent}%`}
+                  </span>
+                </div>
+              )}
               <dl className="completion-stats">
                 <div><dt>誤答回数</dt><dd>{wrongCount}回</dd></div>
                 <div>
@@ -388,6 +461,11 @@ function GameScreen({
                   <dd>{totalPenaltyRef.current.toLocaleString("ja-JP", { maximumFractionDigits: 10 })}秒</dd>
                 </div>
               </dl>
+              {onNext && (
+                <button className="primary-button next-game-button" type="button" onClick={onNext}>
+                  次のゲームへ
+                </button>
+              )}
             </div>
             <section className="frequency-stats" aria-labelledby="frequency-stats-title">
               <h2 id="frequency-stats-title">周波数ごとの平均解答時間</h2>
@@ -425,15 +503,20 @@ function GameScreen({
             {questionType === "list" && (
               <span>見つけたパッチ: {foundTypeIds.size} / {board.types.length}</span>
             )}
-            <span>{message}</span>
+            <span>{message || DEFAULT_MESSAGE}</span>
           </div>
 
-          <div className="game-layout">
+          <div
+            className="game-layout"
+            ref={layoutRef}
+            style={{ visibility: layoutSize ? undefined : "hidden" }}
+          >
             <section
               className="game-board"
               aria-label={`${gridSize}×${gridSize} のパッチ盤面`}
               style={{
                 width: cellSize * gridSize,
+                marginLeft: layout.boardLeft,
                 gridTemplateColumns: `repeat(${gridSize}, ${cellSize}px)`,
               }}
             >
@@ -461,15 +544,23 @@ function GameScreen({
               })}
             </section>
 
-            <aside className="answer-panel" style={{ width: cellSize + 32 }}>
+            <aside className="answer-panel">
               <h2>正解パッチ</h2>
-              <p>該当するマスをすべて選択してから、パッチを押してください。</p>
-              <div className="answer-list">
+              <div
+                className={`answer-list${layout.scrolls ? " scrolls" : ""}`}
+                style={{
+                  width: layout.listWidth,
+                  maxHeight: layout.listHeight,
+                  gridTemplateRows: `repeat(${layout.rows}, auto)`,
+                  gridAutoColumns: layout.itemWidth,
+                  columnGap: ANSWER_GAP + (hasSideInfo ? SIDE_INFO_WIDTH : 0),
+                }}
+              >
                 {board.types.map((type, index) => {
                   if (questionType === "auto" && index !== autoIndex) return null;
                   const isFound = foundTypeIds.has(type.id);
                   return (
-                    <div className="answer-item" key={type.id} style={{ width: cellSize }}>
+                    <div className="answer-item" key={type.id}>
                       <button
                         className={`answer-card${isFound ? " found" : ""}${wrongTypeId === type.id ? " wrong" : ""}`}
                         type="button"
@@ -480,7 +571,11 @@ function GameScreen({
                         }
                         disabled={isFound}
                         style={{ width: cellSize, height: cellSize }}
-                        onClick={() => checkType(type.id)}
+                        onClick={(event) => {
+                          // Keep the result beside this patch visible when the list scrolls.
+                          event.currentTarget.parentElement?.scrollIntoView({ block: "nearest" });
+                          checkType(type.id);
+                        }}
                       >
                         <GaborPatch
                           size={PATCH_SIZE}
@@ -500,15 +595,24 @@ function GameScreen({
                       <span className="answer-caption">
                         {isFound ? "正解" : questionType === "auto" ? "パッチ" : `パッチ ${index + 1}`}
                       </span>
-                      {showPatchCounts && (
-                        <span className="answer-caption">
-                          パッチ数: {board.tiles.filter((tile) => tile.id === type.id).length}枚
-                        </span>
-                      )}
-                      {showAnswerEvaluation && answerEvaluation?.typeId === type.id && (
-                        <div className="answer-evaluation" role="status">
-                          <span>不足: {answerEvaluation.missing}枚</span>
-                          <span>誤選択: {answerEvaluation.incorrect}枚</span>
+                      {hasSideInfo && (
+                        <div className="answer-side" style={{ height: cellSize }}>
+                          {showPatchCounts && (
+                            <span>
+                              パッチ数: {board.tiles.filter((tile) => tile.id === type.id).length}枚
+                            </span>
+                          )}
+                          {showAnswerEvaluation && (
+                            <div className="answer-evaluation">
+                              {answerEvaluation?.typeId === type.id && (
+                                <span role="status">
+                                  不足: {answerEvaluation.missing}枚
+                                  <br />
+                                  誤選択: {answerEvaluation.incorrect}枚
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -523,7 +627,7 @@ function GameScreen({
   );
 }
 
-export function CustomGame({ onOpenDebug, settings, setSettings }: CustomGameProps) {
+export function CustomGame({ onOpenDebug, onBack, settings, setSettings }: CustomGameProps) {
   const { maxFrequency, orientationStep, gridSize, minTypePercent, maxTypePercent,
     questionType, penaltyEnabled, penaltySeconds, showPatchCounts, showAnswerEvaluation } = settings;
   const [board, setBoard] = useState<CustomGameBoard | null>(null);
@@ -592,9 +696,14 @@ export function CustomGame({ onOpenDebug, settings, setSettings }: CustomGamePro
           <p className="eyebrow">GABOR PATCH MATCH</p>
           <h1>カスタムモード</h1>
         </div>
-        <button className="secondary-button" type="button" onClick={onOpenDebug}>
-          パッチ確認
-        </button>
+        <div className="game-header-actions">
+          <button className="secondary-button" type="button" onClick={onBack}>
+            モード選択に戻る
+          </button>
+          <button className="secondary-button" type="button" onClick={onOpenDebug}>
+            パッチ確認
+          </button>
+        </div>
       </header>
 
       <section className="setup-card" aria-labelledby="setup-title">
@@ -651,12 +760,12 @@ export function CustomGame({ onOpenDebug, settings, setSettings }: CustomGamePro
           </label>
 
           <div className="setup-field">
-            <span>パッチ種別数の割合</span>
+            <span>パッチレート</span>
             <div className="type-percent-controls">
               <label className="field-control">
                 <span>下限</span>
                 <select
-                  aria-label="パッチ種別数の割合 下限"
+                  aria-label="パッチレート 下限"
                   value={minTypePercent}
                   onChange={(event) => {
                     const value = Number(event.currentTarget.value);
@@ -671,7 +780,7 @@ export function CustomGame({ onOpenDebug, settings, setSettings }: CustomGamePro
               <label className="field-control">
                 <span>上限</span>
                 <select
-                  aria-label="パッチ種別数の割合 上限"
+                  aria-label="パッチレート 上限"
                   value={maxTypePercent}
                   onChange={(event) => {
                     const value = Number(event.currentTarget.value);

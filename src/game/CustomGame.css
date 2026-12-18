@@ -172,11 +172,12 @@
 }
 
 .timer-display {
-  min-width: 88px;
+  min-width: 6ch;
   color: #242424;
   font-variant-numeric: tabular-nums;
-  font-size: 1.25rem;
+  font-size: clamp(1.75rem, 2.4vw, 2.25rem);
   font-weight: 700;
+  line-height: 1.1;
   text-align: center;
 }
 
@@ -227,23 +228,26 @@
 
 .completion-screen {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: clamp(24px, 4vw, 64px);
+  gap: clamp(20px, 2.5vw, 40px);
   box-sizing: border-box;
   width: 100%;
   margin: 0;
-  padding: clamp(20px, 4vw, 40px);
+  padding: clamp(16px, 2.5vw, 32px);
   background: #fff;
   border: 1px solid #e1e4dd;
   border-radius: 14px;
   box-shadow: 0 12px 36px rgb(26 33 22 / 7%);
 }
 
+/* Summary and frequency table sit side by side so the result fits without scrolling. */
 .completion-details {
   display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(280px, 380px);
+  align-items: start;
   min-width: 0;
-  gap: 32px;
+  gap: clamp(20px, 2.5vw, 40px);
 }
 
 .completion-summary {
@@ -291,6 +295,10 @@
   font-weight: 600;
 }
 
+.next-game-button {
+  margin-top: 24px;
+}
+
 .frequency-stats {
   min-width: 0;
 }
@@ -319,7 +327,7 @@
 
 .frequency-stats th,
 .frequency-stats td {
-  padding: 8px 12px;
+  padding: 5px 12px;
   border-bottom: 1px solid #e5e8e2;
 }
 
@@ -338,10 +346,12 @@
   font-size: 1.1rem;
 }
 
+/* The viewport-based cap keeps the chart from pushing the result below the fold. */
 .progress-chart {
   display: block;
   width: 100%;
   height: auto;
+  max-height: max(180px, calc(100vh - 380px));
   overflow: visible;
 }
 
@@ -405,11 +415,10 @@
   stroke-width: 3;
 }
 
+/* The board's left offset comes from getGameLayout, which centres it in this box. */
 .game-layout {
-  display: grid;
-  grid-template-columns: max-content max-content;
+  display: flex;
   align-items: center;
-  justify-content: center;
   gap: 24px;
   flex: 1 1 auto;
   min-height: 0;
@@ -418,6 +427,7 @@
 
 .game-board {
   display: grid;
+  flex: 0 0 auto;
   gap: 0;
   width: fit-content;
   margin: 0;
@@ -455,29 +465,31 @@
 }
 
 .answer-panel {
-  box-sizing: border-box;
-  max-height: 100%;
-  padding: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  flex: 0 0 auto;
+  min-width: 0;
 }
 
 .answer-panel h2 {
-  margin: 0 0 6px;
+  height: 24px;
+  margin: 0 0 8px;
   font-size: 1.1rem;
+  line-height: 24px;
+  white-space: nowrap;
 }
 
-.answer-panel > p {
-  margin: 0 0 12px;
-  color: #686e65;
-  font-size: 0.84rem;
-  line-height: 1.5;
-}
-
+/* Rows, columns and size come from getGameLayout so the list normally needs no scrolling. */
 .answer-list {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
+  grid-auto-flow: column;
+  align-content: start;
+  justify-content: start;
+  row-gap: 8px;
+}
+
+.answer-list.scrolls {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .answer-card {
@@ -486,6 +498,7 @@
   min-width: 0;
   box-sizing: border-box;
   container-type: size;
+  margin: 0 auto;
   padding: 0;
   overflow: hidden;
   color: #303630;
@@ -505,22 +518,41 @@
   cursor: default;
 }
 
+/* Fixed height: getGameLayout counts on the caption being CAPTION_HEIGHT tall. */
 .answer-caption {
   display: block;
+  height: 15px;
   padding-top: 3px;
   color: #303630;
   font-size: 0.76rem;
-  line-height: 1.2;
+  line-height: 15px;
   text-align: center;
+  white-space: nowrap;
 }
 
-.answer-evaluation {
-  display: grid;
-  padding-top: 3px;
-  color: #a42525;
+.answer-item {
+  position: relative;
+}
+
+/* Patch count and answer evaluation sit beside the reference patch in space that
+   getGameLayout reserves, so neither changes the list height. */
+.answer-side {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  color: #303630;
   font-size: 0.76rem;
   line-height: 1.3;
-  text-align: center;
+  white-space: nowrap;
+}
+
+/* Always two lines tall so the patch count does not move when the evaluation appears. */
+.answer-evaluation {
+  min-height: 2.6em;
+  color: #a42525;
 }
 
 .answer-mark {
@@ -596,9 +628,23 @@
   }
 }
 
+@media (max-width: 1200px) {
+  .completion-screen {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .completion-details {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 800px) {
   .completion-screen {
     grid-template-columns: 1fr;
+  }
+
+  .progress-chart {
+    max-height: none;
   }
 }
 
@@ -625,6 +671,6 @@
 
   .timer-display {
     min-width: 0;
-    font-size: 1.05rem;
+    font-size: 1.5rem;
   }
 }

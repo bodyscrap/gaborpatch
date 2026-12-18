@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { CustomGame } from "./game/CustomGame";
 import { GaborPlayground } from "./debug/GaborPlayground";
+import { LevelUpMode } from "./game/LevelUpMode";
+import { ModeSelection } from "./game/ModeSelection";
 import type { GameSettings } from "./game/settings";
 import { loadSettings, saveSettings } from "./game/settingsStorage";
 import "./App.css";
 
 function App() {
   const [showDebug, setShowDebug] = useState(false);
+  const [mode, setMode] = useState<"select" | "custom" | "level-up">("select");
   const [settings, setSettings] = useState<GameSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -47,8 +50,21 @@ function App() {
       {saveError && <p className="settings-save-error" role="alert">設定を保存できませんでした: {saveError}</p>}
       {showDebug ? (
         <GaborPlayground onBack={() => setShowDebug(false)} />
+      ) : mode === "select" ? (
+        <ModeSelection
+          onSelectCustom={() => setMode("custom")}
+          onSelectLevelUp={() => setMode("level-up")}
+          onOpenDebug={() => setShowDebug(true)}
+        />
+      ) : mode === "level-up" ? (
+        <LevelUpMode settings={settings} onBack={() => setMode("select")} />
       ) : (
-        <CustomGame settings={settings} setSettings={setSettings} onOpenDebug={() => setShowDebug(true)} />
+        <CustomGame
+          settings={settings}
+          setSettings={setSettings}
+          onBack={() => setMode("select")}
+          onOpenDebug={() => setShowDebug(true)}
+        />
       )}
     </>
   );

@@ -48,19 +48,21 @@ export function getTypeCountRange(
   minPercent: number,
   maxPercent: number,
   maxTypeCount: number,
+  minTypeCount = 1,
 ) {
   const isValidPercent = (value: number) =>
     Number.isInteger(value) && value >= 5 && value <= 50 && value % 5 === 0;
   if (
     !Number.isInteger(gridSize) || gridSize < 1 ||
-    !Number.isInteger(maxTypeCount) || maxTypeCount < 1 ||
+    !Number.isInteger(minTypeCount) || minTypeCount < 1 ||
+    !Number.isInteger(maxTypeCount) || maxTypeCount < minTypeCount ||
     !isValidPercent(minPercent) || !isValidPercent(maxPercent) || minPercent > maxPercent
   ) {
     throw new RangeError("Invalid patch type percentage range");
   }
 
   const toCount = (percent: number) =>
-    Math.min(maxTypeCount, Math.max(1, Math.round((gridSize * gridSize * percent) / 100)));
+    Math.min(maxTypeCount, Math.max(minTypeCount, Math.round((gridSize * gridSize * percent) / 100)));
   return { min: toCount(minPercent), max: toCount(maxPercent) };
 }
 

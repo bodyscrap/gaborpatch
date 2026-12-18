@@ -80,6 +80,12 @@ test("percentage bounds are rounded and limited to at least one type", () => {
   assert.deepEqual(getTypeCountRange(5, 10, 10, 25), { min: 3, max: 3 });
 });
 
+test("a minimum type count raises both bounds without exceeding the type limit", () => {
+  assert.deepEqual(getTypeCountRange(4, 5, 5, 8, 2), { min: 2, max: 2 });
+  assert.deepEqual(getTypeCountRange(4, 5, 30, 8, 2), { min: 2, max: 5 });
+  assert.throws(() => getTypeCountRange(4, 5, 5, 1, 2));
+});
+
 test("type range respects theoretical and physical limits", () => {
   const theoreticalLimit = getMaxTypeCount(2, 45, 10);
   assert.equal(theoreticalLimit, 4);
