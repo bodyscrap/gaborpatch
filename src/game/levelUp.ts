@@ -11,6 +11,11 @@ export const LEVEL_UP_MAX_PERCENT = 50;
 export const DEFAULT_LEVEL_UP_SECONDS_PER_TILE = 6;
 export const MIN_LEVEL_UP_SECONDS_PER_TILE = 1;
 export const MAX_LEVEL_UP_SECONDS_PER_TILE = 60;
+export const LEGACY_LEVEL_UP_SECONDS_PER_TILE = 5;
+export const DEFAULT_LEVEL_UP_PENALTY_ENABLED = true;
+export const DEFAULT_LEVEL_UP_PENALTY_PERCENT = 50;
+export const MIN_LEVEL_UP_PENALTY_PERCENT = 0;
+export const MAX_LEVEL_UP_PENALTY_PERCENT = 100;
 
 export interface LevelPlayHistory {
   playedAt: number;
@@ -19,8 +24,20 @@ export interface LevelPlayHistory {
   minTypePercent: number;
   maxTypePercent: number;
   secondsPerTile: number;
+  penaltyEnabled: boolean;
+  penaltyPercent: number;
   elapsedSeconds: number;
 }
+
+export interface LevelHistoryPoint {
+  history: LevelPlayHistory;
+  level: number;
+}
+
+type StoredLevelPlayHistory = Omit<
+  LevelPlayHistory,
+  "secondsPerTile" | "penaltyEnabled" | "penaltyPercent"
+> & Partial<Pick<LevelPlayHistory, "secondsPerTile" | "penaltyEnabled" | "penaltyPercent">>;
 
 export interface LevelSave {
   id: string;
@@ -37,11 +54,38 @@ export interface LevelSave {
   updatedAt: number;
 }
 
+export function getLevelHistoryPoints(history: LevelPlayHistory[]): LevelHistoryPoint[] {
+  const levelKey = (play: LevelPlayHistory) =>
+    `${play.gridSize}:${play.minTypePercent}:${play.maxTypePercent}`;
+  const levels = [...new Map(
+    history.map((play) => [levelKey(play), play] as const),
+  ).values()].sort((a, b) =>
+    a.gridSize - b.gridSize ||
+    a.maxTypePercent - b.maxTypePercent ||
+    a.minTypePercent - b.minTypePercent,
+  );
+  const levelByKey = new Map(levels.map((play, index) => [levelKey(play), index + 1]));
+
+  return history
+    .map((play) => {
+      const level = levelByKey.get(levelKey(play));
+      if (level === undefined) throw new Error("プレイ履歴のレベルを計算できません。");
+      return { history: play, level };
+    })
+    .sort((a, b) => a.history.playedAt - b.history.playedAt);
+}
+
+type StoredLevelSave = Omit<LevelSave, "history"> & { history?: StoredLevelPlayHistory[] };
+
 export function getLevelUpTimeLimitSeconds(
   gridSize: number,
   secondsPerTile = DEFAULT_LEVEL_UP_SECONDS_PER_TILE,
 ) {
   return gridSize * gridSize * secondsPerTile;
+}
+
+export function getLevelUpPenaltySeconds(secondsPerTile: number, penaltyPercent: number) {
+  return secondsPerTile * penaltyPercent / 100;
 }
 
 export function createLevelSave(
@@ -86,6 +130,8 @@ export function recordLevelClear(
   elapsedSeconds: number,
   now = Date.now(),
   secondsPerTile = DEFAULT_LEVEL_UP_SECONDS_PER_TILE,
+  penaltyEnabled = DEFAULT_LEVEL_UP_PENALTY_ENABLED,
+  penaltyPercent = DEFAULT_LEVEL_UP_PENALTY_PERCENT,
 ): LevelSave {
   const streak = getClearStreak(save, elapsedSeconds, secondsPerTile);
   const updated = {
@@ -100,6 +146,8 @@ export function recordLevelClear(
         minTypePercent: save.minTypePercent,
         maxTypePercent: save.maxTypePercent,
         secondsPerTile,
+        penaltyEnabled,
+        penaltyPercent,
         elapsedSeconds,
       },
     ],
@@ -148,7 +196,7 @@ function isPercent(value: unknown): value is number {
     value % 5 === 0;
 }
 
-function isLevelPlayHistory(value: unknown): value is LevelPlayHistory {
+function isLevelPlayHistory(value: unknown): value is StoredLevelPlayHistory {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const play = value as Record<string, unknown>;
   return (
@@ -162,17 +210,24 @@ function isLevelPlayHistory(value: unknown): value is LevelPlayHistory {
     isPercent(play.minTypePercent) &&
     isPercent(play.maxTypePercent) &&
     play.minTypePercent <= play.maxTypePercent &&
-    typeof play.secondsPerTile === "number" &&
-    Number.isInteger(play.secondsPerTile) &&
-    play.secondsPerTile >= MIN_LEVEL_UP_SECONDS_PER_TILE &&
-    play.secondsPerTile <= MAX_LEVEL_UP_SECONDS_PER_TILE &&
+    (play.secondsPerTile === undefined ||
+      (typeof play.secondsPerTile === "number" &&
+        Number.isInteger(play.secondsPerTile) &&
+        play.secondsPerTile >= MIN_LEVEL_UP_SECONDS_PER_TILE &&
+        play.secondsPerTile <= MAX_LEVEL_UP_SECONDS_PER_TILE)) &&
+    (play.penaltyEnabled === undefined || typeof play.penaltyEnabled === "boolean") &&
+    (play.penaltyPercent === undefined ||
+      (typeof play.penaltyPercent === "number" &&
+        Number.isInteger(play.penaltyPercent) &&
+        play.penaltyPercent >= MIN_LEVEL_UP_PENALTY_PERCENT &&
+        play.penaltyPercent <= MAX_LEVEL_UP_PENALTY_PERCENT)) &&
     typeof play.elapsedSeconds === "number" &&
     Number.isFinite(play.elapsedSeconds) &&
     play.elapsedSeconds >= 0
   );
 }
 
-function isLevelSave(value: unknown): value is LevelSave {
+function isLevelSave(value: unknown): value is StoredLevelSave {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const save = value as Record<string, unknown>;
   return (
@@ -208,6 +263,14 @@ export function parseLevelSaves(text: string): LevelSave[] {
   if (!Array.isArray(value)) throw new Error("セーブデータの形式が正しくありません。");
   return value.map((entry) => {
     if (!isLevelSave(entry)) throw new Error("セーブデータの値が正しくありません。");
-    return { ...entry, history: entry.history ?? [] };
+    return {
+      ...entry,
+      history: (entry.history ?? []).map((play) => ({
+        ...play,
+        secondsPerTile: play.secondsPerTile ?? LEGACY_LEVEL_UP_SECONDS_PER_TILE,
+        penaltyEnabled: play.penaltyEnabled ?? DEFAULT_LEVEL_UP_PENALTY_ENABLED,
+        penaltyPercent: play.penaltyPercent ?? DEFAULT_LEVEL_UP_PENALTY_PERCENT,
+      })),
+    };
   });
 }

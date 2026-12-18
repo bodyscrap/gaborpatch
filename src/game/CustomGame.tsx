@@ -201,6 +201,7 @@ interface GameScreenProps {
   showAnswerEvaluation: boolean;
   levelSave?: LevelSave;
   levelUpSecondsPerTile?: number;
+  levelUpPenaltyPercent?: number;
   onComplete?: (elapsedSeconds: number) => void;
   onNext?: () => void;
   onBack: () => void;
@@ -216,6 +217,7 @@ export function GameScreen({
   showAnswerEvaluation,
   levelSave,
   levelUpSecondsPerTile,
+  levelUpPenaltyPercent,
   onComplete,
   onNext,
   onBack,
@@ -492,7 +494,13 @@ export function GameScreen({
                 <div><dt>誤答回数</dt><dd>{wrongCount}回</dd></div>
                 <div>
                   <dt>ペナルティ</dt>
-                  <dd>{penaltyEnabled ? `${penaltySeconds}秒 / 回` : "無効"}</dd>
+                  <dd>
+                    {!penaltyEnabled
+                      ? "無効"
+                      : levelUpPenaltyPercent === undefined
+                        ? `${penaltySeconds}秒 / 回`
+                        : `${levelUpPenaltyPercent}%（${penaltySeconds}秒 / 回）`}
+                  </dd>
                 </div>
                 <div>
                   <dt>合計加算時間</dt>

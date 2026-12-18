@@ -3,6 +3,8 @@ import test from "node:test";
 import {
   createLevelSave,
   getClearStreak,
+  getLevelHistoryPoints,
+  getLevelUpPenaltySeconds,
   getLevelUpTimeLimitSeconds,
   parseLevelSaves,
   recordLevelClear,
@@ -43,6 +45,8 @@ test("the time limit is configurable per tile and an over-limit clear resets the
   assert.equal(getLevelUpTimeLimitSeconds(4, 5), 80);
   assert.equal(getClearStreak(createSave(), 80, 5), 1);
   assert.equal(getClearStreak(createSave(), 80.1, 5), 0);
+  assert.equal(getLevelUpPenaltySeconds(6, 50), 3);
+  assert.equal(getLevelUpPenaltySeconds(6, 25), 1.5);
   const streak = clear(clear(createSave()));
   assert.equal(clear(streak, 96).minTypePercent, 15);
   assert.equal(clear(streak, 96.1).streak, 0);
@@ -87,9 +91,31 @@ test("the final 12x12 level marks the save as Master and does not advance furthe
 
 test("saved data is validated when loaded", () => {
   assert.deepEqual(parseLevelSaves(JSON.stringify([createSave()])), [createSave()]);
+  const secondSave = createLevelSave("save-2", "もう一人", 30, 101);
+  assert.deepEqual(
+    parseLevelSaves(JSON.stringify([createSave(), secondSave])),
+    [createSave(), secondSave],
+  );
   const legacySave = { ...createSave() };
   delete legacySave.history;
   assert.deepEqual(parseLevelSaves(JSON.stringify([legacySave])), [{ ...legacySave, history: [] }]);
+  const legacyHistorySave = {
+    ...createSave(),
+    history: [{
+      playedAt: 200,
+      course: 45,
+      gridSize: 4,
+      minTypePercent: 10,
+      maxTypePercent: 15,
+      elapsedSeconds: 42.5,
+    }],
+  };
+  assert.deepEqual(parseLevelSaves(JSON.stringify([legacyHistorySave]))[0].history, [{
+    ...legacyHistorySave.history[0],
+    secondsPerTile: 5,
+    penaltyEnabled: true,
+    penaltyPercent: 50,
+  }]);
   const beforeRateChange = { ...createSave(), minTypePercent: 5, maxTypePercent: 10 };
   assert.deepEqual(parseLevelSaves(JSON.stringify([beforeRateChange])), [beforeRateChange]);
   assert.throws(() => parseLevelSaves(JSON.stringify([{ ...createSave(), gridSize: 3 }])));
@@ -100,7 +126,7 @@ test("saved data is validated when loaded", () => {
 });
 
 test("each clear appends a snapshot of the completed level and elapsed time", () => {
-  const save = recordLevelClear(createSave(), 42.5, 200, 5);
+  const save = recordLevelClear(createSave(), 42.5, 200, 5, false, 75);
   assert.deepEqual(save.history, [{
     playedAt: 200,
     course: 45,
@@ -108,6 +134,25 @@ test("each clear appends a snapshot of the completed level and elapsed time", ()
     minTypePercent: 10,
     maxTypePercent: 15,
     secondsPerTile: 5,
+    penaltyEnabled: false,
+    penaltyPercent: 75,
     elapsedSeconds: 42.5,
   }]);
+});
+
+test("level history points are chronological and assign higher levels to harder settings", () => {
+  const first = clear(createSave(), 42);
+  const second = recordLevelClear({
+    ...first,
+    minTypePercent: 15,
+    maxTypePercent: 20,
+  }, 50, 300);
+  const points = getLevelHistoryPoints([
+    second.history[1],
+    first.history[0],
+  ]);
+  assert.deepEqual(points.map(({ history, level }) => [history.playedAt, level]), [
+    [200, 1],
+    [300, 2],
+  ]);
 });

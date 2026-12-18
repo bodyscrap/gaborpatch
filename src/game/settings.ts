@@ -1,7 +1,11 @@
 import type { OrientationStep } from "./boardGenerator";
 import {
+  DEFAULT_LEVEL_UP_PENALTY_ENABLED,
+  DEFAULT_LEVEL_UP_PENALTY_PERCENT,
   DEFAULT_LEVEL_UP_SECONDS_PER_TILE,
+  MAX_LEVEL_UP_PENALTY_PERCENT,
   MAX_LEVEL_UP_SECONDS_PER_TILE,
+  MIN_LEVEL_UP_PENALTY_PERCENT,
   MIN_LEVEL_UP_SECONDS_PER_TILE,
 } from "./levelUp.ts";
 
@@ -9,6 +13,8 @@ export type QuestionType = "list" | "auto";
 
 export interface LevelUpModeSettings {
   secondsPerTile: number;
+  penaltyEnabled: boolean;
+  penaltyPercent: number;
 }
 
 export interface GameSettings {
@@ -39,21 +45,41 @@ export const DEFAULT_SETTINGS: GameSettings = {
   penaltySeconds: "5",
   showPatchCounts: false,
   showAnswerEvaluation: false,
-  levelUp: { secondsPerTile: DEFAULT_LEVEL_UP_SECONDS_PER_TILE },
+  levelUp: {
+    secondsPerTile: DEFAULT_LEVEL_UP_SECONDS_PER_TILE,
+    penaltyEnabled: DEFAULT_LEVEL_UP_PENALTY_ENABLED,
+    penaltyPercent: DEFAULT_LEVEL_UP_PENALTY_PERCENT,
+  },
 };
 
 function isIntegerInRange(value: unknown, min: number, max: number): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 }
 
-function isLevelUpModeSettings(value: unknown): value is LevelUpModeSettings {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+function parseLevelUpModeSettings(value: unknown): LevelUpModeSettings | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const settings = value as Record<string, unknown>;
-  return isIntegerInRange(
-    settings.secondsPerTile,
-    MIN_LEVEL_UP_SECONDS_PER_TILE,
-    MAX_LEVEL_UP_SECONDS_PER_TILE,
-  );
+  const secondsPerTile = settings.secondsPerTile === undefined
+    ? DEFAULT_LEVEL_UP_SECONDS_PER_TILE
+    : settings.secondsPerTile;
+  const penaltyEnabled = settings.penaltyEnabled === undefined
+    ? DEFAULT_LEVEL_UP_PENALTY_ENABLED
+    : settings.penaltyEnabled;
+  const penaltyPercent = settings.penaltyPercent === undefined
+    ? DEFAULT_LEVEL_UP_PENALTY_PERCENT
+    : settings.penaltyPercent;
+  if (
+    !isIntegerInRange(secondsPerTile, MIN_LEVEL_UP_SECONDS_PER_TILE, MAX_LEVEL_UP_SECONDS_PER_TILE) ||
+    typeof penaltyEnabled !== "boolean" ||
+    !isIntegerInRange(
+      penaltyPercent,
+      MIN_LEVEL_UP_PENALTY_PERCENT,
+      MAX_LEVEL_UP_PENALTY_PERCENT,
+    )
+  ) {
+    return null;
+  }
+  return { secondsPerTile, penaltyEnabled, penaltyPercent };
 }
 
 export function parseSettings(text: string): GameSettings {
@@ -65,7 +91,9 @@ export function parseSettings(text: string): GameSettings {
   const { maxFrequency, orientationStep, gridSize, minTypePercent, maxTypePercent,
     questionType, penaltyEnabled, penaltySeconds,
     showPatchCounts = false, showAnswerEvaluation = false } = settings;
-  const levelUp = settings.levelUp === undefined ? DEFAULT_SETTINGS.levelUp : settings.levelUp;
+  const levelUp = parseLevelUpModeSettings(
+    settings.levelUp === undefined ? DEFAULT_SETTINGS.levelUp : settings.levelUp,
+  );
   if (
     !isIntegerInRange(maxFrequency, 2, 8) ||
     (orientationStep !== 45 && orientationStep !== 30 && orientationStep !== 15) ||
@@ -78,7 +106,7 @@ export function parseSettings(text: string): GameSettings {
     typeof penaltySeconds !== "string" ||
     typeof showPatchCounts !== "boolean" ||
     typeof showAnswerEvaluation !== "boolean" ||
-    !isLevelUpModeSettings(levelUp)
+    levelUp === null
   ) {
     throw new Error("設定ファイルの値が正しくありません。");
   }
