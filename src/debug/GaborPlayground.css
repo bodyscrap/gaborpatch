@@ -1,0 +1,119 @@
+.playground {
+  display: flex;
+  height: 100vh;
+}
+
+.playground-panel {
+  flex: 0 0 260px;
+  box-sizing: border-box;
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.playground-panel h1 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.playground-stage {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  /* パッチがはみ出すほど大きいときも枠線が切れないようにする */
+  padding: 8px;
+  display: flex;
+  overflow: auto;
+}
+
+/* margin: auto で中央寄せすると、はみ出した場合も左上までスクロールできる */
+.playground-patch {
+  margin: auto;
+  /* 透過部分を示す市松模様。明暗どちらの縞も見えるよう中間の明るさにしている */
+  background: repeating-conic-gradient(#959595 0 25%, #6b6b6b 0 50%) 0 0 / 16px 16px;
+}
+
+/* outline は要素の外側に描かれるので、枠の内側がちょうど指定サイズの矩形になる */
+.playground-patch-framed {
+  outline: 1px solid #ff4d4f;
+}
+
+.param-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.param-toggle input {
+  margin: 0;
+}
+
+.param {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.param label {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.param-unit {
+  margin-left: 6px;
+  font-weight: 400;
+  opacity: 0.65;
+}
+
+.param-inputs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.param-inputs input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.param-inputs input[type="number"] {
+  width: 72px;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 4px;
+}
+
+.param-inputs input[type="color"] {
+  width: 48px;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 2px;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.playground-panel button {
+  align-self: flex-start;
+  padding: 6px 14px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.playground-panel button:hover {
+  border-color: currentColor;
+}
