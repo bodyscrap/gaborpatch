@@ -3,12 +3,13 @@ import test from "node:test";
 import {
   createLevelSave,
   getClearStreak,
+  getLevelUpTimeLimitSeconds,
   parseLevelSaves,
   recordLevelClear,
 } from "../src/game/levelUp.ts";
 
 const createSave = () => createLevelSave("save-1", "テスト", 45, 100);
-const clear = (save, seconds = 120) => recordLevelClear(save, seconds, 200);
+const clear = (save, seconds = 60) => recordLevelClear(save, seconds, 200);
 const clearThreeTimes = (save) => clear(clear(clear(save)));
 
 test("new saves begin at 4x4 with the initial type range", () => {
@@ -21,13 +22,14 @@ test("new saves begin at 4x4 with the initial type range", () => {
     maxTypePercent: 15,
     streak: 0,
     clearCount: 0,
+    history: [],
     master: false,
     createdAt: 100,
     updatedAt: 100,
   });
 });
 
-test("three clears within three minutes slide both percentage bounds upward", () => {
+test("three clears within the level time limit slide both percentage bounds upward", () => {
   const save = clearThreeTimes(createSave());
   assert.equal(save.minTypePercent, 15);
   assert.equal(save.maxTypePercent, 20);
@@ -35,17 +37,22 @@ test("three clears within three minutes slide both percentage bounds upward", ()
   assert.equal(save.clearCount, 3);
 });
 
-test("a clear over three minutes resets the consecutive clear streak", () => {
+test("the time limit is configurable per tile and an over-limit clear resets the streak", () => {
+  assert.equal(getLevelUpTimeLimitSeconds(4), 96);
+  assert.equal(getLevelUpTimeLimitSeconds(12), 864);
+  assert.equal(getLevelUpTimeLimitSeconds(4, 5), 80);
+  assert.equal(getClearStreak(createSave(), 80, 5), 1);
+  assert.equal(getClearStreak(createSave(), 80.1, 5), 0);
   const streak = clear(clear(createSave()));
-  assert.equal(clear(streak, 180.1).streak, 0);
-  assert.equal(clear(streak, 180).minTypePercent, 15);
+  assert.equal(clear(streak, 96).minTypePercent, 15);
+  assert.equal(clear(streak, 96.1).streak, 0);
 });
 
 test("the streak earned by a clear is reported before a level-up resets it", () => {
   const twoClears = clear(clear(createSave()));
-  assert.equal(getClearStreak(twoClears, 180), 3);
-  assert.equal(clear(twoClears, 180).streak, 0);
-  assert.equal(getClearStreak(twoClears, 180.1), 0);
+  assert.equal(getClearStreak(twoClears, 96), 3);
+  assert.equal(clear(twoClears, 96).streak, 0);
+  assert.equal(getClearStreak(twoClears, 96.1), 0);
   assert.equal(getClearStreak({ ...twoClears, master: true }, 60), 0);
 });
 
@@ -80,7 +87,27 @@ test("the final 12x12 level marks the save as Master and does not advance furthe
 
 test("saved data is validated when loaded", () => {
   assert.deepEqual(parseLevelSaves(JSON.stringify([createSave()])), [createSave()]);
+  const legacySave = { ...createSave() };
+  delete legacySave.history;
+  assert.deepEqual(parseLevelSaves(JSON.stringify([legacySave])), [{ ...legacySave, history: [] }]);
   const beforeRateChange = { ...createSave(), minTypePercent: 5, maxTypePercent: 10 };
   assert.deepEqual(parseLevelSaves(JSON.stringify([beforeRateChange])), [beforeRateChange]);
   assert.throws(() => parseLevelSaves(JSON.stringify([{ ...createSave(), gridSize: 3 }])));
+  assert.throws(() => parseLevelSaves(JSON.stringify([{
+    ...createSave(),
+    history: [{ playedAt: 200, course: 45, gridSize: 4, minTypePercent: 10, maxTypePercent: 15, elapsedSeconds: -1 }],
+  }])));
+});
+
+test("each clear appends a snapshot of the completed level and elapsed time", () => {
+  const save = recordLevelClear(createSave(), 42.5, 200, 5);
+  assert.deepEqual(save.history, [{
+    playedAt: 200,
+    course: 45,
+    gridSize: 4,
+    minTypePercent: 10,
+    maxTypePercent: 15,
+    secondsPerTile: 5,
+    elapsedSeconds: 42.5,
+  }]);
 });

@@ -57,7 +57,11 @@ function App() {
           onOpenDebug={() => setShowDebug(true)}
         />
       ) : mode === "level-up" ? (
-        <LevelUpMode settings={settings} onBack={() => setMode("select")} />
+      <LevelUpMode
+        settings={settings}
+        setSettings={setSettings}
+        onBack={() => setMode("select")}
+      />
       ) : (
         <CustomGame
           settings={settings}

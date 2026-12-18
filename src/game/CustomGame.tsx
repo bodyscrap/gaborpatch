@@ -21,7 +21,13 @@ import {
 } from "./boardGenerator";
 import { MAX_FREQUENCY, MAX_GRID_SIZE, type GameSettings, type QuestionType } from "./settings";
 import { getAverageAnswerTimes, type AnswerTimePoint } from "./answerTimes";
-import { LEVEL_UP_STREAK_TARGET, getClearStreak, recordLevelClear, type LevelSave } from "./levelUp";
+import {
+  LEVEL_UP_STREAK_TARGET,
+  getClearStreak,
+  getLevelUpTimeLimitSeconds,
+  recordLevelClear,
+  type LevelSave,
+} from "./levelUp";
 import { LevelProgress } from "./LevelProgress";
 import { getGameLayout, ANSWER_GAP, SIDE_INFO_WIDTH } from "./gameLayout";
 import "./CustomGame.css";
@@ -194,6 +200,7 @@ interface GameScreenProps {
   showPatchCounts: boolean;
   showAnswerEvaluation: boolean;
   levelSave?: LevelSave;
+  levelUpSecondsPerTile?: number;
   onComplete?: (elapsedSeconds: number) => void;
   onNext?: () => void;
   onBack: () => void;
@@ -208,6 +215,7 @@ export function GameScreen({
   showPatchCounts,
   showAnswerEvaluation,
   levelSave,
+  levelUpSecondsPerTile,
   onComplete,
   onNext,
   onBack,
@@ -381,12 +389,19 @@ export function GameScreen({
   const isComplete = foundTypeIds.size === board.types.length;
   // levelSave is the save as it was when this game started, so the result reflects this game.
   const clearStreak = levelSave && completedSeconds !== null
-    ? getClearStreak(levelSave, completedSeconds)
+    ? getClearStreak(levelSave, completedSeconds, levelUpSecondsPerTile)
     : null;
   const nextLevel = levelSave && completedSeconds !== null && clearStreak === LEVEL_UP_STREAK_TARGET
-    ? recordLevelClear(levelSave, completedSeconds)
+    ? recordLevelClear(levelSave, completedSeconds, Date.now(), levelUpSecondsPerTile)
     : null;
   const answerTimeAverages = isComplete ? getAverageAnswerTimes(answerTimePoints) : [];
+  const levelTimeLimit = levelSave
+    ? getLevelUpTimeLimitSeconds(levelSave.gridSize, levelUpSecondsPerTile)
+    : null;
+  const levelTimeOver = levelTimeLimit !== null && elapsedSeconds > levelTimeLimit;
+  const completedTimeOver = levelTimeLimit !== null &&
+    completedSeconds !== null &&
+    completedSeconds > levelTimeLimit;
 
   return (
     <main className={`game-page${isComplete ? " game-page-complete" : ""}`}>
@@ -404,8 +419,21 @@ export function GameScreen({
           )}
         </div>
         <div className="game-header-actions">
-          <output className="timer-display" aria-label="経過時間">
-            {formatTime(elapsedSeconds)}
+          <output
+            className={`timer-display${levelTimeOver ? " overtime" : ""}`}
+            aria-label={
+              levelTimeLimit === null
+                ? "経過時間"
+                : levelTimeOver
+                  ? `制限時間超過 ${formatTime(elapsedSeconds - levelTimeLimit)}`
+                  : `制限時間残り ${formatTime(levelTimeLimit - elapsedSeconds)}`
+            }
+          >
+            {levelTimeLimit === null
+              ? formatTime(elapsedSeconds)
+              : levelTimeOver
+                ? `+${formatTime(elapsedSeconds - levelTimeLimit)}`
+                : formatTime(levelTimeLimit - elapsedSeconds)}
           </output>
           <button className="secondary-button" type="button" onClick={onBack}>
             {levelSave ? "セーブデータへ戻る" : "設定に戻る"}
@@ -432,6 +460,16 @@ export function GameScreen({
               <p className="eyebrow">COMPLETE</p>
               <h2>クリア！</h2>
               <p>タイム: <strong>{formatTime(completedSeconds ?? elapsedSeconds)}</strong></p>
+              {levelTimeLimit !== null && (
+                <>
+                  <p>制限時間: <strong>{formatTime(levelTimeLimit)}</strong></p>
+                  {completedTimeOver && (
+                    <p className="time-limit-overrun">
+                      制限時間超過: +{formatTime((completedSeconds ?? 0) - levelTimeLimit)}
+                    </p>
+                  )}
+                </>
+              )}
               {levelSave && clearStreak !== null && (
                 <p className="level-status">
                   <span>このゲームの結果</span>

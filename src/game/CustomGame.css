@@ -181,6 +181,15 @@
   text-align: center;
 }
 
+.timer-display.overtime,
+.time-limit-overrun {
+  color: #b42318;
+}
+
+.time-limit-overrun {
+  font-weight: 700;
+}
+
 .countdown-screen {
   display: flex;
   min-height: min(60vh, 560px);

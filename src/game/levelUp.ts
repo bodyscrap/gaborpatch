@@ -7,8 +7,20 @@ export const LEVEL_UP_START_MAX_PERCENT = 15;
 export const LEVEL_UP_MIN_TYPE_COUNT = 2;
 export const LEVEL_UP_PERCENT_STEP = 5;
 export const LEVEL_UP_STREAK_TARGET = 3;
-export const LEVEL_UP_CLEAR_TIME_LIMIT_SECONDS = 180;
 export const LEVEL_UP_MAX_PERCENT = 50;
+export const DEFAULT_LEVEL_UP_SECONDS_PER_TILE = 6;
+export const MIN_LEVEL_UP_SECONDS_PER_TILE = 1;
+export const MAX_LEVEL_UP_SECONDS_PER_TILE = 60;
+
+export interface LevelPlayHistory {
+  playedAt: number;
+  course: OrientationStep;
+  gridSize: number;
+  minTypePercent: number;
+  maxTypePercent: number;
+  secondsPerTile: number;
+  elapsedSeconds: number;
+}
 
 export interface LevelSave {
   id: string;
@@ -19,9 +31,17 @@ export interface LevelSave {
   maxTypePercent: number;
   streak: number;
   clearCount: number;
+  history: LevelPlayHistory[];
   master: boolean;
   createdAt: number;
   updatedAt: number;
+}
+
+export function getLevelUpTimeLimitSeconds(
+  gridSize: number,
+  secondsPerTile = DEFAULT_LEVEL_UP_SECONDS_PER_TILE,
+) {
+  return gridSize * gridSize * secondsPerTile;
 }
 
 export function createLevelSave(
@@ -41,6 +61,7 @@ export function createLevelSave(
     maxTypePercent: LEVEL_UP_START_MAX_PERCENT,
     streak: 0,
     clearCount: 0,
+    history: [],
     master: false,
     createdAt: now,
     updatedAt: now,
@@ -48,11 +69,15 @@ export function createLevelSave(
 }
 
 // Streak earned by this clear, before a level-up resets the saved streak.
-export function getClearStreak(save: LevelSave, elapsedSeconds: number) {
+export function getClearStreak(
+  save: LevelSave,
+  elapsedSeconds: number,
+  secondsPerTile = DEFAULT_LEVEL_UP_SECONDS_PER_TILE,
+) {
   if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
     throw new RangeError("クリアタイムが正しくありません。");
   }
-  if (save.master || elapsedSeconds > LEVEL_UP_CLEAR_TIME_LIMIT_SECONDS) return 0;
+  if (save.master || elapsedSeconds > getLevelUpTimeLimitSeconds(save.gridSize, secondsPerTile)) return 0;
   return save.streak + 1;
 }
 
@@ -60,9 +85,26 @@ export function recordLevelClear(
   save: LevelSave,
   elapsedSeconds: number,
   now = Date.now(),
+  secondsPerTile = DEFAULT_LEVEL_UP_SECONDS_PER_TILE,
 ): LevelSave {
-  const streak = getClearStreak(save, elapsedSeconds);
-  const updated = { ...save, clearCount: save.clearCount + 1, updatedAt: now };
+  const streak = getClearStreak(save, elapsedSeconds, secondsPerTile);
+  const updated = {
+    ...save,
+    clearCount: save.clearCount + 1,
+    history: [
+      ...save.history,
+      {
+        playedAt: now,
+        course: save.course,
+        gridSize: save.gridSize,
+        minTypePercent: save.minTypePercent,
+        maxTypePercent: save.maxTypePercent,
+        secondsPerTile,
+        elapsedSeconds,
+      },
+    ],
+    updatedAt: now,
+  };
   if (save.master || streak < LEVEL_UP_STREAK_TARGET) return { ...updated, streak };
 
   if (save.maxTypePercent < LEVEL_UP_MAX_PERCENT) {
@@ -106,6 +148,30 @@ function isPercent(value: unknown): value is number {
     value % 5 === 0;
 }
 
+function isLevelPlayHistory(value: unknown): value is LevelPlayHistory {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const play = value as Record<string, unknown>;
+  return (
+    typeof play.playedAt === "number" &&
+    Number.isFinite(play.playedAt) &&
+    isOrientationStep(play.course) &&
+    typeof play.gridSize === "number" &&
+    Number.isInteger(play.gridSize) &&
+    play.gridSize >= LEVEL_UP_START_GRID_SIZE &&
+    play.gridSize <= LEVEL_UP_MAX_GRID_SIZE &&
+    isPercent(play.minTypePercent) &&
+    isPercent(play.maxTypePercent) &&
+    play.minTypePercent <= play.maxTypePercent &&
+    typeof play.secondsPerTile === "number" &&
+    Number.isInteger(play.secondsPerTile) &&
+    play.secondsPerTile >= MIN_LEVEL_UP_SECONDS_PER_TILE &&
+    play.secondsPerTile <= MAX_LEVEL_UP_SECONDS_PER_TILE &&
+    typeof play.elapsedSeconds === "number" &&
+    Number.isFinite(play.elapsedSeconds) &&
+    play.elapsedSeconds >= 0
+  );
+}
+
 function isLevelSave(value: unknown): value is LevelSave {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const save = value as Record<string, unknown>;
@@ -127,6 +193,8 @@ function isLevelSave(value: unknown): value is LevelSave {
     typeof save.clearCount === "number" &&
     Number.isInteger(save.clearCount) &&
     save.clearCount >= 0 &&
+    (save.history === undefined ||
+      (Array.isArray(save.history) && save.history.every(isLevelPlayHistory))) &&
     typeof save.master === "boolean" &&
     typeof save.createdAt === "number" &&
     Number.isFinite(save.createdAt) &&
@@ -140,6 +208,6 @@ export function parseLevelSaves(text: string): LevelSave[] {
   if (!Array.isArray(value)) throw new Error("セーブデータの形式が正しくありません。");
   return value.map((entry) => {
     if (!isLevelSave(entry)) throw new Error("セーブデータの値が正しくありません。");
-    return entry;
+    return { ...entry, history: entry.history ?? [] };
   });
 }

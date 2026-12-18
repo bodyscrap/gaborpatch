@@ -1,6 +1,15 @@
 import type { OrientationStep } from "./boardGenerator";
+import {
+  DEFAULT_LEVEL_UP_SECONDS_PER_TILE,
+  MAX_LEVEL_UP_SECONDS_PER_TILE,
+  MIN_LEVEL_UP_SECONDS_PER_TILE,
+} from "./levelUp.ts";
 
 export type QuestionType = "list" | "auto";
+
+export interface LevelUpModeSettings {
+  secondsPerTile: number;
+}
 
 export interface GameSettings {
   maxFrequency: number;
@@ -13,6 +22,7 @@ export interface GameSettings {
   penaltySeconds: string;
   showPatchCounts: boolean;
   showAnswerEvaluation: boolean;
+  levelUp: LevelUpModeSettings;
 }
 
 export const MAX_FREQUENCY = 7;
@@ -29,10 +39,21 @@ export const DEFAULT_SETTINGS: GameSettings = {
   penaltySeconds: "5",
   showPatchCounts: false,
   showAnswerEvaluation: false,
+  levelUp: { secondsPerTile: DEFAULT_LEVEL_UP_SECONDS_PER_TILE },
 };
 
 function isIntegerInRange(value: unknown, min: number, max: number): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
+}
+
+function isLevelUpModeSettings(value: unknown): value is LevelUpModeSettings {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const settings = value as Record<string, unknown>;
+  return isIntegerInRange(
+    settings.secondsPerTile,
+    MIN_LEVEL_UP_SECONDS_PER_TILE,
+    MAX_LEVEL_UP_SECONDS_PER_TILE,
+  );
 }
 
 export function parseSettings(text: string): GameSettings {
@@ -44,6 +65,7 @@ export function parseSettings(text: string): GameSettings {
   const { maxFrequency, orientationStep, gridSize, minTypePercent, maxTypePercent,
     questionType, penaltyEnabled, penaltySeconds,
     showPatchCounts = false, showAnswerEvaluation = false } = settings;
+  const levelUp = settings.levelUp === undefined ? DEFAULT_SETTINGS.levelUp : settings.levelUp;
   if (
     !isIntegerInRange(maxFrequency, 2, 8) ||
     (orientationStep !== 45 && orientationStep !== 30 && orientationStep !== 15) ||
@@ -55,11 +77,13 @@ export function parseSettings(text: string): GameSettings {
     typeof penaltyEnabled !== "boolean" ||
     typeof penaltySeconds !== "string" ||
     typeof showPatchCounts !== "boolean" ||
-    typeof showAnswerEvaluation !== "boolean"
+    typeof showAnswerEvaluation !== "boolean" ||
+    !isLevelUpModeSettings(levelUp)
   ) {
     throw new Error("設定ファイルの値が正しくありません。");
   }
   return { maxFrequency: Math.min(maxFrequency, MAX_FREQUENCY), orientationStep,
     gridSize: Math.min(gridSize, MAX_GRID_SIZE), minTypePercent, maxTypePercent,
-    questionType, penaltyEnabled, penaltySeconds, showPatchCounts, showAnswerEvaluation };
+    questionType, penaltyEnabled, penaltySeconds, showPatchCounts, showAnswerEvaluation,
+    levelUp };
 }

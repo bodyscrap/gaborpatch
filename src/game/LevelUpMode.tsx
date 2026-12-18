@@ -1,18 +1,30 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { generateCustomBoard, getMaxTypeCount, getTypeCountRange, pickTypeCount, type CustomGameBoard, type OrientationStep } from "./boardGenerator";
-import { LEVEL_UP_MIN_TYPE_COUNT, createLevelSave, recordLevelClear, type LevelSave } from "./levelUp";
+import {
+  LEVEL_UP_MIN_TYPE_COUNT,
+  MAX_LEVEL_UP_SECONDS_PER_TILE,
+  MIN_LEVEL_UP_SECONDS_PER_TILE,
+  createLevelSave,
+  getLevelUpTimeLimitSeconds,
+  recordLevelClear,
+  type LevelSave,
+} from "./levelUp";
 import { LevelProgress } from "./LevelProgress";
 import { loadLevelSaves, saveLevelSaves } from "./levelUpStorage";
-import { MAX_FREQUENCY, type GameSettings } from "./settings";
+import {
+  MAX_FREQUENCY,
+  type GameSettings,
+} from "./settings";
 import { GameScreen } from "./CustomGame";
 import "./LevelUpMode.css";
 
 interface LevelUpModeProps {
   settings: GameSettings;
+  setSettings: Dispatch<SetStateAction<GameSettings | null>>;
   onBack: () => void;
 }
 
-export function LevelUpMode({ settings, onBack }: LevelUpModeProps) {
+export function LevelUpMode({ settings, setSettings, onBack }: LevelUpModeProps) {
   const [saves, setSaves] = useState<LevelSave[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -78,7 +90,12 @@ export function LevelUpMode({ settings, onBack }: LevelUpModeProps) {
 
   function recordClear(elapsedSeconds: number) {
     if (!saves || !game) return;
-    const updatedSave = recordLevelClear(game.save, elapsedSeconds);
+    const updatedSave = recordLevelClear(
+      game.save,
+      elapsedSeconds,
+      Date.now(),
+      settings.levelUp.secondsPerTile,
+    );
     persistSaves(saves.map((save) => save.id === updatedSave.id ? updatedSave : save));
   }
 
@@ -94,6 +111,7 @@ export function LevelUpMode({ settings, onBack }: LevelUpModeProps) {
         showPatchCounts={settings.showPatchCounts}
         showAnswerEvaluation={settings.showAnswerEvaluation}
         levelSave={game.save}
+        levelUpSecondsPerTile={settings.levelUp.secondsPerTile}
         onComplete={recordClear}
         onNext={() => startGame(selectedSave)}
         onBack={() => setGame(null)}
@@ -115,6 +133,41 @@ export function LevelUpMode({ settings, onBack }: LevelUpModeProps) {
 
       {error && <p className="level-up-error" role="alert">セーブデータを処理できませんでした: {error}</p>}
 
+      <section className="level-up-card" aria-labelledby="level-up-settings-title">
+        <h2 id="level-up-settings-title">レベルアップモード設定</h2>
+        <label className="level-up-field" htmlFor="level-up-seconds-per-tile">
+          <span>時間制限（1枚あたり）</span>
+          <span className="field-control">
+            <input
+              id="level-up-seconds-per-tile"
+              type="number"
+              min={MIN_LEVEL_UP_SECONDS_PER_TILE}
+              max={MAX_LEVEL_UP_SECONDS_PER_TILE}
+              step={1}
+              value={settings.levelUp.secondsPerTile}
+              onChange={(event) => {
+                const secondsPerTile = Number(event.currentTarget.value);
+                if (
+                  Number.isInteger(secondsPerTile) &&
+                  secondsPerTile >= MIN_LEVEL_UP_SECONDS_PER_TILE &&
+                  secondsPerTile <= MAX_LEVEL_UP_SECONDS_PER_TILE
+                ) {
+                  setSettings((current) => current && ({
+                    ...current,
+                    levelUp: { ...current.levelUp, secondsPerTile },
+                  }));
+                }
+              }}
+            />
+            <span>秒</span>
+          </span>
+        </label>
+        <p className="level-up-note">
+          制限時間は盤面の枚数に応じて計算します（現在の設定では4 × 4で{getLevelUpTimeLimitSeconds(4, settings.levelUp.secondsPerTile)}秒）。
+          カスタムモードの設定とは別に保存されます。
+        </p>
+      </section>
+
       {loadFailed ? (
         <section className="level-up-card" role="alert">
           セーブデータを読み込めません。内容を確認してから再読み込みしてください。
@@ -134,6 +187,7 @@ export function LevelUpMode({ settings, onBack }: LevelUpModeProps) {
             </div>
             <div><dt>レベルアップへの進捗</dt><dd><LevelProgress streak={selectedSave.streak} master={selectedSave.master} /></dd></div>
             <div><dt>クリア回数</dt><dd>{selectedSave.clearCount}回</dd></div>
+            <div><dt>保存済みプレイ履歴</dt><dd>{selectedSave.history.length}件</dd></div>
           </dl>
           <div className="level-up-actions">
             <button className="primary-button" type="button" onClick={() => startGame(selectedSave)}>
@@ -172,7 +226,7 @@ export function LevelUpMode({ settings, onBack }: LevelUpModeProps) {
                 <option value={15}>15°</option>
               </select>
             </label>
-            <p className="level-up-note">4 × 4・パッチレート10〜15%から開始し、3回連続で3分以内にクリアすると難易度が上がります。</p>
+            <p className="level-up-note">4 × 4・パッチレート10〜15%から開始し、1マス5秒の制限時間内に3回連続でクリアすると難易度が上がります。</p>
             <div className="level-up-actions">
               <button className="primary-button" type="submit">作成</button>
               <button className="secondary-button" type="button" onClick={() => setCreating(false)}>

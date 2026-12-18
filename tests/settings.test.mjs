@@ -5,7 +5,8 @@ import { DEFAULT_SETTINGS, parseSettings } from "../src/game/settings.ts";
 test("settings restore all values, including disabled fractional penalty", () => {
   const settings = { maxFrequency: 3, orientationStep: 15, gridSize: 12,
     minTypePercent: 10, maxTypePercent: 45, questionType: "auto",
-    penaltyEnabled: false, penaltySeconds: "0.05", showPatchCounts: true, showAnswerEvaluation: true };
+    penaltyEnabled: false, penaltySeconds: "0.05", showPatchCounts: true, showAnswerEvaluation: true,
+    levelUp: { secondsPerTile: 12 } };
   assert.deepEqual(parseSettings(JSON.stringify(settings)), settings);
   assert.deepEqual(parseSettings(JSON.stringify(DEFAULT_SETTINGS)), DEFAULT_SETTINGS);
 });
@@ -14,6 +15,12 @@ test("settings saved before display options existed default both options to off"
   const { showPatchCounts, showAnswerEvaluation, ...previous } = DEFAULT_SETTINGS;
   assert.equal(showPatchCounts, false);
   assert.equal(showAnswerEvaluation, false);
+  assert.deepEqual(parseSettings(JSON.stringify(previous)), DEFAULT_SETTINGS);
+});
+
+test("settings saved before level-up settings existed use the six-second default", () => {
+  const { levelUp, ...previous } = DEFAULT_SETTINGS;
+  assert.equal(levelUp.secondsPerTile, 6);
   assert.deepEqual(parseSettings(JSON.stringify(previous)), DEFAULT_SETTINGS);
 });
 
@@ -33,6 +40,10 @@ test("corrupt and out-of-range settings are rejected", () => {
     JSON.stringify({ ...DEFAULT_SETTINGS, orientationStep: 90 }),
     JSON.stringify({ ...DEFAULT_SETTINGS, showPatchCounts: "true" }),
     JSON.stringify({ ...DEFAULT_SETTINGS, showAnswerEvaluation: null }),
+    JSON.stringify({ ...DEFAULT_SETTINGS, levelUp: { secondsPerTile: 0 } }),
+    JSON.stringify({ ...DEFAULT_SETTINGS, levelUp: { secondsPerTile: 61 } }),
+    JSON.stringify({ ...DEFAULT_SETTINGS, levelUp: { secondsPerTile: 1.5 } }),
+    JSON.stringify({ ...DEFAULT_SETTINGS, levelUp: null }),
   ]) {
     assert.throws(() => parseSettings(value));
   }
