@@ -365,6 +365,7 @@ export function GameScreen({
       ...previous,
       {
         frequency: answeredType.frequency,
+        tileCount: expectedIds.length,
         elapsedSeconds: actualElapsedAtAnswer,
         penaltySeconds: totalPenaltyRef.current,
       },
@@ -515,7 +516,7 @@ export function GameScreen({
             </div>
             <section className="frequency-stats" aria-labelledby="frequency-stats-title">
               <h2 id="frequency-stats-title">周波数ごとの平均解答時間</h2>
-              <p>ゲーム開始または直前の正解から今回の正解までの時間とペナルティを、そのパッチの周波数に割り当てます。</p>
+              <p>ゲーム開始または直前の正解から今回の正解までの時間とペナルティを、正解したパッチの枚数で割って周波数ごとに集計します。</p>
               <div className="frequency-stats-table">
                 <table>
                   <thead>

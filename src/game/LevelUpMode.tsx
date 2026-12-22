@@ -1,7 +1,11 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { generateCustomBoard, getMaxTypeCount, getTypeCountRange, pickTypeCount, type CustomGameBoard, type OrientationStep } from "./boardGenerator";
 import {
+  LEVEL_UP_MAX_GRID_SIZE,
   LEVEL_UP_MIN_TYPE_COUNT,
+  LEVEL_UP_START_GRID_SIZE,
+  LEVEL_UP_START_MAX_PERCENT,
+  LEVEL_UP_START_MIN_PERCENT,
   MAX_LEVEL_UP_PENALTY_PERCENT,
   MAX_LEVEL_UP_SECONDS_PER_TILE,
   MIN_LEVEL_UP_PENALTY_PERCENT,
@@ -165,6 +169,7 @@ export function LevelUpMode({ settings, setSettings, onBack }: LevelUpModeProps)
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [course, setCourse] = useState<OrientationStep>(settings.orientationStep);
+  const [startGridSize, setStartGridSize] = useState(LEVEL_UP_START_GRID_SIZE);
   const [game, setGame] = useState<{ id: number; board: CustomGameBoard; save: LevelSave } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -202,7 +207,7 @@ export function LevelUpMode({ settings, setSettings, onBack }: LevelUpModeProps)
   function createSave() {
     if (!saves) return;
     try {
-      const newSave = createLevelSave(crypto.randomUUID(), name, course);
+      const newSave = createLevelSave(crypto.randomUUID(), name, course, startGridSize);
       if (!persistSaves([...saves, newSave])) return;
       setName("");
       setCreating(false);
@@ -266,7 +271,7 @@ export function LevelUpMode({ settings, setSettings, onBack }: LevelUpModeProps)
           )
           : 0}
         showPatchCounts={settings.showPatchCounts}
-        showAnswerEvaluation={settings.showAnswerEvaluation}
+        showAnswerEvaluation
         levelSave={game.save}
         levelUpSecondsPerTile={settings.levelUp.secondsPerTile}
         levelUpPenaltyPercent={settings.levelUp.penaltyPercent}
@@ -431,7 +436,21 @@ export function LevelUpMode({ settings, setSettings, onBack }: LevelUpModeProps)
                 <option value={15}>15°</option>
               </select>
             </label>
-            <p className="level-up-note">4 × 4・パッチレート10〜15%から開始し、設定した制限時間内に3回連続でクリアすると難易度が上がります。</p>
+            <label className="level-up-field">
+              <span>開始する盤面サイズ</span>
+              <select
+                value={startGridSize}
+                onChange={(event) => setStartGridSize(Number(event.currentTarget.value))}
+              >
+                {Array.from(
+                  { length: LEVEL_UP_MAX_GRID_SIZE - LEVEL_UP_START_GRID_SIZE + 1 },
+                  (_, index) => LEVEL_UP_START_GRID_SIZE + index,
+                ).map((size) => (
+                  <option key={size} value={size}>{size} × {size}</option>
+                ))}
+              </select>
+            </label>
+            <p className="level-up-note">{startGridSize} × {startGridSize}・パッチレート{LEVEL_UP_START_MIN_PERCENT}〜{LEVEL_UP_START_MAX_PERCENT}%から開始し、設定した制限時間内に3回連続でクリアすると難易度が上がります。</p>
             <div className="level-up-actions">
               <button className="primary-button" type="submit">作成</button>
               <button className="secondary-button" type="button" onClick={() => setCreating(false)}>

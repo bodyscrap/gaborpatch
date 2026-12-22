@@ -10,7 +10,7 @@ import {
   recordLevelClear,
 } from "../src/game/levelUp.ts";
 
-const createSave = () => createLevelSave("save-1", "テスト", 45, 100);
+const createSave = () => createLevelSave("save-1", "テスト", 45, 4, 100);
 const clear = (save, seconds = 60) => recordLevelClear(save, seconds, 200);
 const clearThreeTimes = (save) => clear(clear(clear(save)));
 
@@ -20,8 +20,8 @@ test("new saves begin at 4x4 with the initial type range", () => {
     name: "テスト",
     course: 45,
     gridSize: 4,
-    minTypePercent: 10,
-    maxTypePercent: 15,
+    minTypePercent: 20,
+    maxTypePercent: 25,
     streak: 0,
     clearCount: 0,
     history: [],
@@ -31,10 +31,21 @@ test("new saves begin at 4x4 with the initial type range", () => {
   });
 });
 
+test("new saves can begin at a chosen grid size", () => {
+  const save = createLevelSave("save-1", "テスト", 45, 8, 100);
+  assert.equal(save.gridSize, 8);
+  assert.equal(save.minTypePercent, 20);
+  assert.equal(save.maxTypePercent, 25);
+  assert.equal(createLevelSave("save-1", "テスト", 45, 12, 100).gridSize, 12);
+  assert.throws(() => createLevelSave("save-1", "テスト", 45, 3, 100), RangeError);
+  assert.throws(() => createLevelSave("save-1", "テスト", 45, 13, 100), RangeError);
+  assert.throws(() => createLevelSave("save-1", "テスト", 45, 4.5, 100), RangeError);
+});
+
 test("three clears within the level time limit slide both percentage bounds upward", () => {
   const save = clearThreeTimes(createSave());
-  assert.equal(save.minTypePercent, 15);
-  assert.equal(save.maxTypePercent, 20);
+  assert.equal(save.minTypePercent, 25);
+  assert.equal(save.maxTypePercent, 30);
   assert.equal(save.streak, 0);
   assert.equal(save.clearCount, 3);
 });
@@ -48,7 +59,7 @@ test("the time limit is configurable per tile and an over-limit clear resets the
   assert.equal(getLevelUpPenaltySeconds(6, 50), 3);
   assert.equal(getLevelUpPenaltySeconds(6, 25), 1.5);
   const streak = clear(clear(createSave()));
-  assert.equal(clear(streak, 96).minTypePercent, 15);
+  assert.equal(clear(streak, 96).minTypePercent, 25);
   assert.equal(clear(streak, 96.1).streak, 0);
 });
 
@@ -69,8 +80,8 @@ test("reaching the percentage cap increases N and resets the percentage range", 
   };
   const next = clear(save);
   assert.equal(next.gridSize, 5);
-  assert.equal(next.minTypePercent, 10);
-  assert.equal(next.maxTypePercent, 15);
+  assert.equal(next.minTypePercent, 20);
+  assert.equal(next.maxTypePercent, 25);
   assert.equal(next.streak, 0);
 });
 
@@ -91,7 +102,7 @@ test("the final 12x12 level marks the save as Master and does not advance furthe
 
 test("saved data is validated when loaded", () => {
   assert.deepEqual(parseLevelSaves(JSON.stringify([createSave()])), [createSave()]);
-  const secondSave = createLevelSave("save-2", "もう一人", 30, 101);
+  const secondSave = createLevelSave("save-2", "もう一人", 30, 6, 101);
   assert.deepEqual(
     parseLevelSaves(JSON.stringify([createSave(), secondSave])),
     [createSave(), secondSave],
@@ -116,8 +127,10 @@ test("saved data is validated when loaded", () => {
     penaltyEnabled: true,
     penaltyPercent: 50,
   }]);
-  const beforeRateChange = { ...createSave(), minTypePercent: 5, maxTypePercent: 10 };
-  assert.deepEqual(parseLevelSaves(JSON.stringify([beforeRateChange])), [beforeRateChange]);
+  for (const [minTypePercent, maxTypePercent] of [[5, 10], [10, 15]]) {
+    const beforeRateChange = { ...createSave(), minTypePercent, maxTypePercent };
+    assert.deepEqual(parseLevelSaves(JSON.stringify([beforeRateChange])), [beforeRateChange]);
+  }
   assert.throws(() => parseLevelSaves(JSON.stringify([{ ...createSave(), gridSize: 3 }])));
   assert.throws(() => parseLevelSaves(JSON.stringify([{
     ...createSave(),
@@ -131,8 +144,8 @@ test("each clear appends a snapshot of the completed level and elapsed time", ()
     playedAt: 200,
     course: 45,
     gridSize: 4,
-    minTypePercent: 10,
-    maxTypePercent: 15,
+    minTypePercent: 20,
+    maxTypePercent: 25,
     secondsPerTile: 5,
     penaltyEnabled: false,
     penaltyPercent: 75,
@@ -144,8 +157,8 @@ test("level history points are chronological and assign higher levels to harder 
   const first = clear(createSave(), 42);
   const second = recordLevelClear({
     ...first,
-    minTypePercent: 15,
-    maxTypePercent: 20,
+    minTypePercent: 25,
+    maxTypePercent: 30,
   }, 50, 300);
   const points = getLevelHistoryPoints([
     second.history[1],

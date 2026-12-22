@@ -2,8 +2,8 @@ import type { OrientationStep } from "./boardGenerator";
 
 export const LEVEL_UP_MAX_GRID_SIZE = 12;
 export const LEVEL_UP_START_GRID_SIZE = 4;
-export const LEVEL_UP_START_MIN_PERCENT = 10;
-export const LEVEL_UP_START_MAX_PERCENT = 15;
+export const LEVEL_UP_START_MIN_PERCENT = 20;
+export const LEVEL_UP_START_MAX_PERCENT = 25;
 export const LEVEL_UP_MIN_TYPE_COUNT = 2;
 export const LEVEL_UP_PERCENT_STEP = 5;
 export const LEVEL_UP_STREAK_TARGET = 3;
@@ -92,15 +92,23 @@ export function createLevelSave(
   id: string,
   name: string,
   course: OrientationStep,
+  gridSize = LEVEL_UP_START_GRID_SIZE,
   now = Date.now(),
 ): LevelSave {
   const trimmedName = name.trim();
   if (!id || !trimmedName) throw new Error("セーブデータの名前を入力してください。");
+  if (
+    !Number.isInteger(gridSize) ||
+    gridSize < LEVEL_UP_START_GRID_SIZE ||
+    gridSize > LEVEL_UP_MAX_GRID_SIZE
+  ) {
+    throw new RangeError("開始する盤面サイズが正しくありません。");
+  }
   return {
     id,
     name: trimmedName,
     course,
-    gridSize: LEVEL_UP_START_GRID_SIZE,
+    gridSize,
     minTypePercent: LEVEL_UP_START_MIN_PERCENT,
     maxTypePercent: LEVEL_UP_START_MAX_PERCENT,
     streak: 0,
@@ -190,7 +198,7 @@ function isOrientationStep(value: unknown): value is OrientationStep {
 function isPercent(value: unknown): value is number {
   return typeof value === "number" &&
     Number.isInteger(value) &&
-    // Saves created when the initial rate was 5〜10% remain loadable.
+    // Saves created when the initial rate was below 20〜25% remain loadable.
     value >= 5 &&
     value <= LEVEL_UP_MAX_PERCENT &&
     value % 5 === 0;
