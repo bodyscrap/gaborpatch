@@ -582,7 +582,7 @@
   top: 50%;
   left: 50%;
   width: 141%;
-  height: clamp(2px, 2.5cqw, 12px);
+  height: clamp(4px, 5cqw, 16px);
   border-radius: 999px;
   background: rgb(226 29 43 / 72%);
   content: "";
@@ -597,7 +597,7 @@
 }
 
 .answer-mark.correct {
-  border: clamp(2px, 2cqw, 10px) solid rgb(21 148 71 / 74%);
+  border: clamp(4px, 4cqw, 16px) solid rgb(21 148 71 / 74%);
   border-radius: 50%;
   animation: correct-mark-appear 0.55s ease-out forwards;
 }
