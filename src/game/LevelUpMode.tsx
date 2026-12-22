@@ -450,7 +450,7 @@ export function LevelUpMode({ settings, setSettings, onBack }: LevelUpModeProps)
                 ))}
               </select>
             </label>
-            <p className="level-up-note">{startGridSize} × {startGridSize}・パッチレート{LEVEL_UP_START_MIN_PERCENT}〜{LEVEL_UP_START_MAX_PERCENT}%から開始し、設定した制限時間内に3回連続でクリアすると難易度が上がります。</p>
+            <p className="level-up-note">{startGridSize} × {startGridSize}・パッチレート{LEVEL_UP_START_MIN_PERCENT}〜{LEVEL_UP_START_MAX_PERCENT}%から開始します。制限時間内に2回連続でクリアすると進級し、以後は1回のクリアで進級します。制限時間を超えると連続達成がリセットされます。</p>
             <div className="level-up-actions">
               <button className="primary-button" type="submit">作成</button>
               <button className="secondary-button" type="button" onClick={() => setCreating(false)}>

@@ -6,7 +6,7 @@ export const LEVEL_UP_START_MIN_PERCENT = 20;
 export const LEVEL_UP_START_MAX_PERCENT = 25;
 export const LEVEL_UP_MIN_TYPE_COUNT = 2;
 export const LEVEL_UP_PERCENT_STEP = 5;
-export const LEVEL_UP_STREAK_TARGET = 3;
+export const LEVEL_UP_STREAK_TARGET = 2;
 export const LEVEL_UP_MAX_PERCENT = 50;
 export const DEFAULT_LEVEL_UP_SECONDS_PER_TILE = 6;
 export const MIN_LEVEL_UP_SECONDS_PER_TILE = 1;
@@ -120,7 +120,6 @@ export function createLevelSave(
   };
 }
 
-// Streak earned by this clear, before a level-up resets the saved streak.
 export function getClearStreak(
   save: LevelSave,
   elapsedSeconds: number,
@@ -130,7 +129,7 @@ export function getClearStreak(
     throw new RangeError("クリアタイムが正しくありません。");
   }
   if (save.master || elapsedSeconds > getLevelUpTimeLimitSeconds(save.gridSize, secondsPerTile)) return 0;
-  return save.streak + 1;
+  return Math.min(save.streak + 1, LEVEL_UP_STREAK_TARGET);
 }
 
 export function recordLevelClear(
@@ -174,7 +173,7 @@ export function recordLevelClear(
         LEVEL_UP_MAX_PERCENT,
         save.maxTypePercent + LEVEL_UP_PERCENT_STEP,
       ),
-      streak: 0,
+      streak,
     };
   }
 
@@ -184,11 +183,11 @@ export function recordLevelClear(
       gridSize: save.gridSize + 1,
       minTypePercent: LEVEL_UP_START_MIN_PERCENT,
       maxTypePercent: LEVEL_UP_START_MAX_PERCENT,
-      streak: 0,
+      streak,
     };
   }
 
-  return { ...updated, streak: 0, master: true };
+  return { ...updated, streak, master: true };
 }
 
 function isOrientationStep(value: unknown): value is OrientationStep {
@@ -252,7 +251,7 @@ function isLevelSave(value: unknown): value is StoredLevelSave {
     typeof save.streak === "number" &&
     Number.isInteger(save.streak) &&
     save.streak >= 0 &&
-    save.streak < LEVEL_UP_STREAK_TARGET &&
+    save.streak <= LEVEL_UP_STREAK_TARGET &&
     typeof save.clearCount === "number" &&
     Number.isInteger(save.clearCount) &&
     save.clearCount >= 0 &&

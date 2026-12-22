@@ -12,7 +12,7 @@ import {
 
 const createSave = () => createLevelSave("save-1", "テスト", 45, 4, 100);
 const clear = (save, seconds = 60) => recordLevelClear(save, seconds, 200);
-const clearThreeTimes = (save) => clear(clear(clear(save)));
+const clearTwice = (save) => clear(clear(save));
 
 test("new saves begin at 4x4 with the initial type range", () => {
   assert.deepEqual(createSave(), {
@@ -42,12 +42,21 @@ test("new saves can begin at a chosen grid size", () => {
   assert.throws(() => createLevelSave("save-1", "テスト", 45, 4.5, 100), RangeError);
 });
 
-test("three clears within the level time limit slide both percentage bounds upward", () => {
-  const save = clearThreeTimes(createSave());
+test("two consecutive clears level up and later clears level up once each", () => {
+  const firstClear = clear(createSave());
+  assert.equal(firstClear.minTypePercent, 20);
+  assert.equal(firstClear.streak, 1);
+
+  const save = clear(firstClear);
   assert.equal(save.minTypePercent, 25);
   assert.equal(save.maxTypePercent, 30);
-  assert.equal(save.streak, 0);
-  assert.equal(save.clearCount, 3);
+  assert.equal(save.streak, 2);
+
+  const nextLevel = clear(save);
+  assert.equal(nextLevel.minTypePercent, 30);
+  assert.equal(nextLevel.maxTypePercent, 35);
+  assert.equal(nextLevel.streak, 2);
+  assert.equal(nextLevel.clearCount, 3);
 });
 
 test("the time limit is configurable per tile and an over-limit clear resets the streak", () => {
@@ -58,15 +67,21 @@ test("the time limit is configurable per tile and an over-limit clear resets the
   assert.equal(getClearStreak(createSave(), 80.1, 5), 0);
   assert.equal(getLevelUpPenaltySeconds(6, 50), 3);
   assert.equal(getLevelUpPenaltySeconds(6, 25), 1.5);
-  const streak = clear(clear(createSave()));
-  assert.equal(clear(streak, 96).minTypePercent, 25);
-  assert.equal(clear(streak, 96.1).streak, 0);
+  const streak = clearTwice(createSave());
+  assert.equal(clear(streak, 96).minTypePercent, 30);
+  const overLimit = clear(streak, 96.1);
+  assert.equal(overLimit.streak, 0);
+  assert.equal(overLimit.minTypePercent, 25);
+  const oneAfterLoss = clear(overLimit);
+  assert.equal(oneAfterLoss.minTypePercent, 25);
+  assert.equal(oneAfterLoss.streak, 1);
+  assert.equal(clear(oneAfterLoss).minTypePercent, 30);
 });
 
 test("the streak earned by a clear is reported before a level-up resets it", () => {
-  const twoClears = clear(clear(createSave()));
-  assert.equal(getClearStreak(twoClears, 96), 3);
-  assert.equal(clear(twoClears, 96).streak, 0);
+  const twoClears = clearTwice(createSave());
+  assert.equal(getClearStreak(twoClears, 96), 2);
+  assert.equal(clear(twoClears, 96).streak, 2);
   assert.equal(getClearStreak(twoClears, 96.1), 0);
   assert.equal(getClearStreak({ ...twoClears, master: true }, 60), 0);
 });
@@ -82,7 +97,7 @@ test("reaching the percentage cap increases N and resets the percentage range", 
   assert.equal(next.gridSize, 5);
   assert.equal(next.minTypePercent, 20);
   assert.equal(next.maxTypePercent, 25);
-  assert.equal(next.streak, 0);
+  assert.equal(next.streak, 2);
 });
 
 test("the final 12x12 level marks the save as Master and does not advance further", () => {
@@ -102,6 +117,11 @@ test("the final 12x12 level marks the save as Master and does not advance furthe
 
 test("saved data is validated when loaded", () => {
   assert.deepEqual(parseLevelSaves(JSON.stringify([createSave()])), [createSave()]);
+  const progressionReadySave = { ...createSave(), streak: 2 };
+  assert.deepEqual(
+    parseLevelSaves(JSON.stringify([progressionReadySave])),
+    [progressionReadySave],
+  );
   const secondSave = createLevelSave("save-2", "もう一人", 30, 6, 101);
   assert.deepEqual(
     parseLevelSaves(JSON.stringify([createSave(), secondSave])),
