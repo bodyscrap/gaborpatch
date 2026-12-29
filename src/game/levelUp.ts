@@ -2,8 +2,8 @@ import type { OrientationStep } from "./boardGenerator";
 
 export const LEVEL_UP_MAX_GRID_SIZE = 12;
 export const LEVEL_UP_START_GRID_SIZE = 4;
-export const LEVEL_UP_START_MIN_PERCENT = 20;
-export const LEVEL_UP_START_MAX_PERCENT = 25;
+export const LEVEL_UP_START_MIN_PERCENT = 25;
+export const LEVEL_UP_START_MAX_PERCENT = 30;
 export const LEVEL_UP_MIN_TYPE_COUNT = 2;
 export const LEVEL_UP_PERCENT_STEP = 5;
 export const LEVEL_UP_STREAK_TARGET = 2;
@@ -17,12 +17,19 @@ export const DEFAULT_LEVEL_UP_PENALTY_PERCENT = 50;
 export const MIN_LEVEL_UP_PENALTY_PERCENT = 0;
 export const MAX_LEVEL_UP_PENALTY_PERCENT = 100;
 
+export interface PresentedTypeStat {
+  frequency: number;
+  orientationIndex: number;
+  count: number;
+}
+
 export interface LevelPlayHistory {
   playedAt: number;
   course: OrientationStep;
   gridSize: number;
   minTypePercent: number;
   maxTypePercent: number;
+  presentedTypes?: PresentedTypeStat[];
   secondsPerTile: number;
   penaltyEnabled: boolean;
   penaltyPercent: number;
@@ -88,6 +95,13 @@ export function getLevelUpPenaltySeconds(secondsPerTile: number, penaltyPercent:
   return secondsPerTile * penaltyPercent / 100;
 }
 
+function getGridMaxTypePercent(gridSize: number) {
+  if (gridSize <= 6) return LEVEL_UP_MAX_PERCENT;
+  if (gridSize <= 8) return 40;
+  if (gridSize <= 10) return 35;
+  return 30;
+}
+
 export function createLevelSave(
   id: string,
   name: string,
@@ -139,6 +153,7 @@ export function recordLevelClear(
   secondsPerTile = DEFAULT_LEVEL_UP_SECONDS_PER_TILE,
   penaltyEnabled = DEFAULT_LEVEL_UP_PENALTY_ENABLED,
   penaltyPercent = DEFAULT_LEVEL_UP_PENALTY_PERCENT,
+  presentedTypes?: PresentedTypeStat[],
 ): LevelSave {
   const streak = getClearStreak(save, elapsedSeconds, secondsPerTile);
   const updated = {
@@ -152,6 +167,7 @@ export function recordLevelClear(
         gridSize: save.gridSize,
         minTypePercent: save.minTypePercent,
         maxTypePercent: save.maxTypePercent,
+        ...(presentedTypes === undefined ? {} : { presentedTypes }),
         secondsPerTile,
         penaltyEnabled,
         penaltyPercent,
@@ -162,7 +178,7 @@ export function recordLevelClear(
   };
   if (save.master || streak < LEVEL_UP_STREAK_TARGET) return { ...updated, streak };
 
-  if (save.maxTypePercent < LEVEL_UP_MAX_PERCENT) {
+  if (save.maxTypePercent < getGridMaxTypePercent(save.gridSize)) {
     return {
       ...updated,
       minTypePercent: Math.min(
@@ -203,6 +219,42 @@ function isPercent(value: unknown): value is number {
     value % 5 === 0;
 }
 
+function isPresentedTypeStats(
+  value: unknown,
+  course: OrientationStep,
+  gridSize: number,
+): value is PresentedTypeStat[] {
+  if (!Array.isArray(value) || value.length < LEVEL_UP_MIN_TYPE_COUNT) return false;
+  const seen = new Set<string>();
+  let totalCount = 0;
+
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return false;
+    const type = entry as Record<string, unknown>;
+    if (
+      typeof type.frequency !== "number" ||
+      !Number.isInteger(type.frequency) ||
+      type.frequency < 2 ||
+      typeof type.orientationIndex !== "number" ||
+      !Number.isInteger(type.orientationIndex) ||
+      type.orientationIndex < 0 ||
+      type.orientationIndex >= 180 / course ||
+      typeof type.count !== "number" ||
+      !Number.isInteger(type.count) ||
+      type.count < 2
+    ) {
+      return false;
+    }
+
+    const key = `${type.frequency}:${type.orientationIndex}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    totalCount += type.count;
+  }
+
+  return totalCount === gridSize * gridSize;
+}
+
 function isLevelPlayHistory(value: unknown): value is StoredLevelPlayHistory {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const play = value as Record<string, unknown>;
@@ -217,6 +269,8 @@ function isLevelPlayHistory(value: unknown): value is StoredLevelPlayHistory {
     isPercent(play.minTypePercent) &&
     isPercent(play.maxTypePercent) &&
     play.minTypePercent <= play.maxTypePercent &&
+    (play.presentedTypes === undefined ||
+      isPresentedTypeStats(play.presentedTypes, play.course, play.gridSize)) &&
     (play.secondsPerTile === undefined ||
       (typeof play.secondsPerTile === "number" &&
         Number.isInteger(play.secondsPerTile) &&

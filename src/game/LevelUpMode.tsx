@@ -15,6 +15,7 @@ import {
   getLevelUpPenaltySeconds,
   getLevelUpTimeLimitSeconds,
   recordLevelClear,
+  type PresentedTypeStat,
   type LevelSave,
 } from "./levelUp";
 import { LevelProgress } from "./LevelProgress";
@@ -245,6 +246,11 @@ export function LevelUpMode({ settings, setSettings, onBack }: LevelUpModeProps)
 
   function recordClear(elapsedSeconds: number) {
     if (!saves || !game) return;
+    const presentedTypes: PresentedTypeStat[] = game.board.types.map((type) => ({
+      frequency: type.frequency,
+      orientationIndex: Math.round(type.orientation / game.save.course),
+      count: game.board.tiles.filter((tile) => tile.id === type.id).length,
+    }));
     const updatedSave = recordLevelClear(
       game.save,
       elapsedSeconds,
@@ -252,6 +258,7 @@ export function LevelUpMode({ settings, setSettings, onBack }: LevelUpModeProps)
       settings.levelUp.secondsPerTile,
       settings.levelUp.penaltyEnabled,
       settings.levelUp.penaltyPercent,
+      presentedTypes,
     );
     persistSaves(saves.map((save) => save.id === updatedSave.id ? updatedSave : save));
   }
@@ -450,7 +457,7 @@ export function LevelUpMode({ settings, setSettings, onBack }: LevelUpModeProps)
                 ))}
               </select>
             </label>
-            <p className="level-up-note">{startGridSize} × {startGridSize}・パッチレート{LEVEL_UP_START_MIN_PERCENT}〜{LEVEL_UP_START_MAX_PERCENT}%から開始します。制限時間内に2回連続でクリアすると進級し、以後は1回のクリアで進級します。制限時間を超えると連続達成がリセットされます。</p>
+            <p className="level-up-note">{startGridSize} × {startGridSize}・パッチレート{LEVEL_UP_START_MIN_PERCENT}〜{LEVEL_UP_START_MAX_PERCENT}%から開始します。制限時間内に2回連続でクリアすると進級し、以後は1回のクリアで進級します。盤面サイズが大きいほどパッチレート上限は低くなります。制限時間を超えると連続達成がリセットされます。</p>
             <div className="level-up-actions">
               <button className="primary-button" type="submit">作成</button>
               <button className="secondary-button" type="button" onClick={() => setCreating(false)}>
