@@ -3,13 +3,14 @@ import { CustomGame } from "./game/CustomGame";
 import { GaborPlayground } from "./debug/GaborPlayground";
 import { LevelUpMode } from "./game/LevelUpMode";
 import { ModeSelection } from "./game/ModeSelection";
+import { TutorialMode } from "./game/TutorialMode";
 import type { GameSettings } from "./game/settings";
 import { loadSettings, saveSettings } from "./game/settingsStorage";
 import "./App.css";
 
 function App() {
   const [showDebug, setShowDebug] = useState(false);
-  const [mode, setMode] = useState<"select" | "custom" | "level-up">("select");
+  const [mode, setMode] = useState<"select" | "custom" | "level-up" | "tutorial">("select");
   const [settings, setSettings] = useState<GameSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -54,8 +55,11 @@ function App() {
         <ModeSelection
           onSelectCustom={() => setMode("custom")}
           onSelectLevelUp={() => setMode("level-up")}
+          onSelectTutorial={() => setMode("tutorial")}
           onOpenDebug={() => setShowDebug(true)}
         />
+      ) : mode === "tutorial" ? (
+        <TutorialMode onBack={() => setMode("select")} />
       ) : mode === "level-up" ? (
       <LevelUpMode
         settings={settings}

@@ -3,12 +3,14 @@ import "./ModeSelection.css";
 interface ModeSelectionProps {
   onSelectCustom: () => void;
   onSelectLevelUp: () => void;
+  onSelectTutorial: () => void;
   onOpenDebug: () => void;
 }
 
 export function ModeSelection({
   onSelectCustom,
   onSelectLevelUp,
+  onSelectTutorial,
   onOpenDebug,
 }: ModeSelectionProps) {
   return (
@@ -37,6 +39,14 @@ export function ModeSelection({
           <p>セーブデータを選ぶか、新しいコースで進行を始めます。</p>
           <button className="primary-button" type="button" onClick={onSelectLevelUp}>
             レベルアップモードを開く
+          </button>
+        </article>
+        <article className="mode-selection-card">
+          <p className="eyebrow">TUTORIAL</p>
+          <h2>チュートリアル</h2>
+          <p>解答のしかたや表示の見方、レベルアップのルールを確認します。</p>
+          <button className="primary-button" type="button" onClick={onSelectTutorial}>
+            遊び方を見る
           </button>
         </article>
       </section>
