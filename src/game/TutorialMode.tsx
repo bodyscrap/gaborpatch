@@ -48,6 +48,8 @@ function TutorialPractice() {
   } | null>(null);
   const [completed, setCompleted] = useState(false);
   const feedbackKey = useRef(0);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [tileSize, setTileSize] = useState(130);
   const targetTypeId = practiceType === "auto" ? 0 : activeTypeId;
   const targetTileIds = targetTypeId === null ? [] : TUTORIAL_TILE_IDS_BY_TYPE[targetTypeId];
   const incorrectTileId = evaluation?.incorrect
@@ -64,6 +66,16 @@ function TutorialPractice() {
     }, WRONG_FEEDBACK_MS);
     return () => window.clearTimeout(timeout);
   }, [answerFeedback]);
+
+  useEffect(() => {
+    const board = boardRef.current;
+    if (!board) return;
+    const updateTileSize = () => setTileSize(board.getBoundingClientRect().width / 4);
+    const observer = new ResizeObserver(updateTileSize);
+    observer.observe(board);
+    updateTileSize();
+    return () => observer.disconnect();
+  }, []);
 
   function toggleTile(tileId: number) {
     if (completed) return;
@@ -164,8 +176,8 @@ function TutorialPractice() {
       <p className={`tutorial-instruction${completed ? " complete" : ""}`} aria-live="polite">
         {instruction}
       </p>
-      <div className="tutorial-practice-layout">
-        <div className="tutorial-board" role="group" aria-label="4×4の練習盤面">
+      <div className={`tutorial-practice-layout${practiceType === "list" ? " list" : ""}`}>
+        <div className="tutorial-board" ref={boardRef} role="group" aria-label="4×4の練習盤面">
           {TUTORIAL_TILES.map((tile, tileId) => {
             const isSelected = selectedIds.has(tileId);
             const isIncorrect = evaluation !== null && isSelected && tile.typeId !== evaluation.typeId;
@@ -209,6 +221,7 @@ function TutorialPractice() {
                     type="button"
                     aria-label={`正解パッチ ${typeId + 1}${isActive ? "、選択中の種類" : ""}${isFound ? "、回答済み" : ""}`}
                     disabled={completed}
+                    style={{ width: tileSize, height: tileSize }}
                     onClick={() => checkAnswer(typeId)}
                   >
                     <GaborPatch
